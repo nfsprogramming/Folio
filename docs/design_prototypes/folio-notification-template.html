@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Folio · Notification Template</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=DM+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--cream:#FFFDF8;--ink:#2B2A28;--mu:#7A7367;--ln:#E6DDCC;--co:#E0735C;--cod:#C95F48;box-sizing:border-box}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:400 14px/1.4 'DM Sans',system-ui,sans-serif;color:#fff;min-height:100vh;
+ background:radial-gradient(circle at 15% 8%,#4a3b6b,transparent 55%),radial-gradient(circle at 90% 95%,#6b3b3b,transparent 50%),#171a28;
+ display:flex;flex-direction:column;align-items:center;padding:calc(34px + env(safe-area-inset-top,0px)) 14px calc(30px + env(safe-area-inset-bottom,0px))}
+.clock{font:300 64px/1 'DM Sans',sans-serif;letter-spacing:-.02em;text-align:center}
+.date{opacity:.75;font-size:14px;margin:6px 0 28px;text-align:center}
+.stack{width:100%;max-width:380px;display:flex;flex-direction:column;gap:8px}
+.lbl{font-size:12px;opacity:.6;letter-spacing:.04em;text-transform:uppercase;margin:22px 0 8px;width:100%;max-width:380px}
+
+/* ----- notification card ----- */
+.n{background:var(--cream);color:var(--ink);border-radius:26px;padding:14px 16px 12px;box-shadow:0 8px 24px rgba(0,0,0,.35);text-align:left;overflow:hidden}
+.n+.n{border-radius:26px}
+.hd{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mu);margin-bottom:8px}
+.ai{width:18px;height:18px;border-radius:50%;background:var(--co);color:#fff;display:grid;place-items:center;font:600 11px Literata,Georgia,serif;flex:none}
+.hd b{font-weight:600;color:var(--ink);letter-spacing:.01em}
+.hd .dot{opacity:.6}
+.hd .chev{margin-left:auto;opacity:.6;display:grid}
+.body{display:flex;gap:12px;align-items:flex-start}
+.tx{flex:1;min-width:0}
+.ti{font:600 15px/1.3 'DM Sans',sans-serif;margin:0 0 2px}
+.bd{font-size:14px;color:#4a463f;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.li{flex:none;width:52px}
+.exp .li{width:64px}
+.prog{margin:12px 0 2px}
+.prog .bar{height:5px;border-radius:3px;background:var(--ln);overflow:hidden}
+.prog .bar i{display:block;height:100%;background:var(--co);border-radius:3px}
+.prog .pm{display:flex;justify-content:space-between;font-size:12px;color:var(--mu);margin-top:6px}
+.ac{display:flex;gap:6px;margin:10px -6px 0;padding-top:8px;border-top:1px solid var(--ln)}
+.ac button{border:0;background:none;color:var(--cod);font:600 14px 'DM Sans',sans-serif;min-height:40px;padding:0 14px;border-radius:20px;cursor:pointer}
+.ac button:first-child{background:var(--co);color:#fff}
+.ac button:hover{opacity:.92}
+.ac button:focus-visible{outline:2px solid var(--co);outline-offset:2px}
+
+/* ----- generated cover (same palette/hash/art as Folio) ----- */
+.cv{container-type:inline-size;aspect-ratio:2/3;width:100%;border-radius:4px 10px 10px 4px;position:relative;overflow:hidden;box-shadow:0 4px 10px rgba(40,25,10,.28)}
+.cv .art{position:absolute;left:0;right:0;top:0;height:62%;overflow:hidden}
+.cv .art svg{width:100%;height:100%}
+.cv::after{content:'';position:absolute;left:0;top:0;bottom:0;width:10cqw;background:linear-gradient(90deg,rgba(0,0,0,.22),transparent)}
+.cv .t{position:absolute;left:11cqw;right:11cqw;bottom:11cqw}
+.cv b{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font:600 11cqw/1.15 Literata,Georgia,serif}
+
+/* ----- template editor ----- */
+.ed{width:100%;max-width:380px;display:grid;gap:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:14px}
+.ed label{display:grid;gap:4px;font-size:12px;opacity:.85}
+.ed input{width:100%;min-height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:#fff;padding:0 12px;font:400 14px 'DM Sans',sans-serif}
+.ed input:focus-visible{outline:2px solid var(--co);outline-offset:1px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.note{font-size:12px;opacity:.55;margin-top:18px;text-align:center;max-width:320px}
+</style>
+</head>
+<body>
+<div class="clock">9:41</div>
+<div class="date">Sunday, 11 October</div>
+
+<div class="stack" id="stack"></div>
+
+<div class="lbl">Edit the template</div>
+<div class="ed">
+ <label>Notification title<input id="f-title" value="Pick up where you left off"></label>
+ <label>Book title<input id="f-book" value="The Creative Act"></label>
+ <div class="two">
+  <label>Author<input id="f-author" value="Rick Rubin"></label>
+  <label>Progress %<input id="f-pct" type="number" min="0" max="100" value="68"></label>
+ </div>
+</div>
+<p class="note">Collapsed on top, expanded below. Edit the fields to see the notification update live.</p>
+
+<script>
+const TOTAL=312;
+const PAL=[['#2F3E5C','#E0735C','#F2C879','#FFFFFF'],['#F2C879','#2F3E5C','#E0735C','#2B2A28'],['#5F7F66','#F7F2E9','#F2C879','#FFFFFF'],['#E0735C','#2F3E5C','#F7F2E9','#2B2A28'],['#B65A3C','#F2C879','#F7F2E9','#FFFFFF'],['#F1E6D2','#B65A3C','#2F3E5C','#2B2A28'],['#3A3835','#E0735C','#F2C879','#FFFFFF'],['#E9D5C3','#2F3E5C','#E0735C','#2B2A28']];
+const ART=[(a,b)=>`<circle cx="62" cy="46" r="30" fill="${a}"/><circle cx="34" cy="64" r="18" fill="${b}"/>`,
+(a,b)=>`<path d="M18 100V56a32 32 0 0164 0v44z" fill="${a}"/><circle cx="50" cy="42" r="11" fill="${b}"/>`,
+(a,b)=>`<path d="M0 100a50 50 0 01100 0z" fill="${a}"/><path d="M22 100a28 28 0 0156 0z" fill="${b}"/>`,
+(a,b)=>[0,1,2,3].map(r=>[0,1,2,3].map(c=>{const x=r==1&&c==2;return `<circle cx="${20+c*20}" cy="${20+r*20}" r="${x?9:5}" fill="${x?b:a}"/>`}).join('')).join(''),
+(a,b)=>`<path d="M0 0h100L0 100z" fill="${a}"/><circle cx="68" cy="66" r="20" fill="${b}"/>`,
+(a,b)=>`<rect x="14" y="26" width="46" height="46" rx="8" fill="${a}" transform="rotate(12 37 49)"/><circle cx="66" cy="62" r="22" fill="${b}"/>`];
+const hs=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cover=t=>{const h=hs(t),p=PAL[h%8],k=ART[(h>>>4)%6];
+ return `<div class="cv" aria-hidden="true" style="background:${p[0]};color:${p[3]}"><div class="art"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">${k(p[1],p[2])}</svg></div><div class="t"><b>${esc(t)}</b></div></div>`};
+
+const chev=`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>`;
+const head=`<div class="hd"><span class="ai">F</span><b>Folio</b><span class="dot">·</span><span>now</span><span class="chev">${chev}</span></div>`;
+
+function render(){
+ const title=document.getElementById('f-title').value||'Continue reading';
+ const book=document.getElementById('f-book').value||'Your book';
+ const author=document.getElementById('f-author').value||'';
+ const pct=Math.max(0,Math.min(100,+document.getElementById('f-pct').value||0));
+ const page=Math.round(pct/100*TOTAL), left=TOTAL-page;
+ const line=`${esc(book)} · ${pct}% read — ${left} pages to go`;
+
+ document.getElementById('stack').innerHTML=`
+ <article class="n" aria-label="Notification, collapsed">
+  ${head}
+  <div class="body"><div class="tx"><p class="ti">${esc(title)}</p><p class="bd">${line}</p></div><div class="li">${cover(book)}</div></div>
+ </article>
+ <article class="n exp" aria-label="Notification, expanded">
+  ${head}
+  <div class="body"><div class="tx"><p class="ti">${esc(title)}</p><p class="bd">${esc(book)}${author?' by '+esc(author):''}. Twenty quiet minutes tonight gets you ${left>40?'about 20 pages':'to the last page'} closer to the end.</p></div><div class="li">${cover(book)}</div></div>
+  <div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><div class="pm"><span>Page ${page} of ${TOTAL}</span><span>${pct}%</span></div></div>
+  <div class="ac"><button>Resume</button><button>Remind me later</button></div>
+ </article>`;
+}
+document.querySelectorAll('.ed input').forEach(i=>i.addEventListener('input',render));
+render();
+</script>
+</body>
+</html>

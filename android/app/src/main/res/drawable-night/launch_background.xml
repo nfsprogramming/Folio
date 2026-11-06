@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Night mode native launch background — matches AppColors.darkCanvas (#1E1E1C) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <color android:color="#1E1E1C" />
+    </item>
+</layer-list>
