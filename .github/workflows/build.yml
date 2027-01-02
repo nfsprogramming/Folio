@@ -31,6 +31,20 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
+      # With the two secrets set, every build is signed with the same key, so a
+      # new APK installs over the old one and keeps its books.
+      - name: Use the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/app/release.jks
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=folio\nstoreFile=release.jks\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > android/key.properties
+          else
+            echo "::notice::No signing secrets set; this build uses a temporary key."
+          fi
+
       - name: Analyze Code
         run: flutter analyze
 

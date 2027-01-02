@@ -8,13 +8,20 @@ import 'package:folio/app/app.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:folio/core/theme/theme_provider.dart';
 import 'package:folio/core/storage/book_covers.dart';
+import 'package:folio/core/backup/backup_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(_fontLicenses);
   await pdfrxFlutterInitialize();
-  await BookCovers.init();
   final prefs = await SharedPreferences.getInstance();
+  // A restored backup is put in place before anything opens the library.
+  try {
+    await finishRestore(prefs);
+  } catch (e) {
+    debugPrint('Restore failed: $e');
+  }
+  await BookCovers.init();
 
   runApp(
     ProviderScope(

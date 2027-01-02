@@ -26,6 +26,9 @@ import '../../../core/theme/folio_theme.dart';
 import '../../../core/theme/folio_ui.dart';
 import 'reading_style.dart';
 import '../domain/reflow/tidy.dart';
+import '../domain/highlights.dart';
+import 'notes_sheets.dart';
+import '../../../core/stats/reading_stats.dart';
 import '../../../core/platform/folio_native.dart';
 import 'reflow_view.dart';
 
@@ -86,6 +89,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   Timer? _reflowSaveTimer;
 
+  List<Highlight> _highlights = [];
+  HighlightStore? _store;
+
+  // Reading time counts while the reader is touching the book or listening.
+  Timer? _clock;
+  var _lastActive = DateTime.now();
+
+  bool _speaking = false;
+  double _rate = 1.0;
+  int _speech = 0;
+
   // Search State
   bool _isSearching = false;
   final TextEditingController _searchController = TextEditingController();
@@ -101,6 +115,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void initState() {
     super.initState();
     _booksDao = ref.read(booksDaoProvider);
+    _clock = Timer.periodic(const Duration(seconds: 15), (_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      final awake = state == null || state == AppLifecycleState.resumed;
+      if (_speaking || (awake && DateTime.now().difference(_lastActive) < const Duration(minutes: 3))) {
+        ref.read(readingStatsProvider.notifier).add(15);
+      }
+    });
+    _loadHighlights();
     // The volume keys turn pages for as long as the book is open.
     FolioNative.volumeKeys((forward) {
       if (!mounted) return;
@@ -111,6 +133,150 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       }
     });
   }
+
+  Future<void> _loadHighlights() async {
+    try {
+      final library = (await ref.read(fileStorageServiceProvider).getFileFromRelativePath('x')).parent;
+      final store = HighlightStore(library, widget.bookId);
+      final all = await store.load();
+      if (!mounted) return;
+      _store = store;
+      setState(() => _highlights = all);
+    } catch (_) {
+      // Without the folder there is nothing to show or keep.
+    }
+  }
+
+  void _keep(List<Highlight> all) {
+    setState(() => _highlights = all);
+    _store?.save(all);
+  }
+
+  void _onHold(ReadingPosition place) {
+    final node = _reflow.nodes[place.node];
+    final text = textOf(node);
+    if (text.isEmpty) return;
+    Highlight? existing;
+    for (final h in _highlights) {
+      final r = h.nodeId == node.id ? h.rangeIn(text) : null;
+      if (r != null && place.offset >= r.start && place.offset < r.end) existing = h;
+    }
+    final s = sentenceAt(text, place.offset);
+    if (s.end <= s.start && existing == null) return;
+    var current = existing ??
+        Highlight(nodeId: node.id, start: s.start, end: s.end, text: text.substring(s.start, s.end));
+    HapticFeedback.selectionClick();
+    showPassageSheet(
+      context,
+      passage: current,
+      saved: existing != null,
+      onChange: (changed) {
+        if (!mounted) return;
+        _keep([
+          for (final h in _highlights)
+            if (!(h.nodeId == current.nodeId && h.start == current.start && h.end == current.end)) h,
+          ?changed,
+        ]);
+        if (changed != null) current = changed;
+      },
+      onReadAloud: () => _startReading(from: (node: place.node, offset: s.start)),
+    );
+  }
+
+  void _showHighlights() => showNotesList(
+        context,
+        all: _highlights,
+        onOpen: (h) {
+          final node = _reflow.nodes.indexWhere((n) => n.id == h.nodeId);
+          if (node < 0) return;
+          _reflow.jumpTo((node: node, offset: h.rangeIn(textOf(_reflow.nodes[node]))?.start ?? h.start));
+          _saveReflowPlace();
+        },
+        onDelete: (h) => _keep(List.of(_highlights)..remove(h)),
+      );
+
+  /// The words on the page being shown, from [from] onwards.
+  String _pageText(ReadingPosition? from) {
+    if (_reflow.pages.isEmpty) return '';
+    final words = StringBuffer();
+    for (final s in _reflow.pages[_reflow.page].slices) {
+      var start = s.start;
+      if (from != null) {
+        if (s.node < from.node || (s.node == from.node && s.end <= from.offset)) continue;
+        if (s.node == from.node && from.offset > start) start = from.offset;
+      }
+      final text = textOf(_reflow.nodes[s.node]);
+      if (text.isNotEmpty) words.write('${text.substring(start, s.end)}\n');
+    }
+    return words.toString().trim();
+  }
+
+  Future<void> _startReading({ReadingPosition? from}) async {
+    setState(() {
+      _speaking = true;
+      _showToolbar = false;
+    });
+    await _readPage(from);
+  }
+
+  Future<void> _readPage([ReadingPosition? from]) async {
+    final speech = ++_speech;
+    final text = _pageText(from);
+    // A page with only a picture is passed over.
+    if (text.isEmpty) return _nextSpokenPage(speech);
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await FolioNative.speak(text, _rate, () => _nextSpokenPage(speech));
+    if (!ok && mounted && speech == _speech) {
+      _stopReading();
+      messenger.showSnackBar(const SnackBar(content: Text('No voice is set up for reading aloud on this phone.')));
+    }
+  }
+
+  Future<void> _nextSpokenPage(int speech) async {
+    if (!mounted || !_speaking || speech != _speech) return;
+    if (_reflow.page >= _reflow.pages.length - 1) return _stopReading();
+    final before = _reflow.page;
+    _reflow.turn(forward: true);
+    // Let the curl finish before reading what it shows.
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (!mounted || !_speaking || speech != _speech) return;
+    if (_reflow.page == before) _reflow.jumpToPage(before + 1);
+    await _readPage();
+  }
+
+  void _stopReading() {
+    _speech++;
+    if (!_speaking) return;
+    FolioNative.stopSpeaking();
+    if (mounted) setState(() => _speaking = false);
+  }
+
+  Widget _speechBar() => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: FolioUi.panel(context),
+          borderRadius: BorderRadius.circular(FolioUi.pill),
+          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 12, offset: Offset(0, 4))],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.volume_up_rounded, color: FolioTheme.coral),
+            TextButton(
+              onPressed: () {
+                setState(() => _rate = _rate >= 1.5 ? 0.75 : _rate + 0.25);
+                _readPage();
+              },
+              child: Text('Speed ${_rate}x'),
+            ),
+            TextButton.icon(
+              onPressed: _stopReading,
+              icon: const Icon(Icons.stop_rounded),
+              label: const Text('Stop'),
+            ),
+          ]),
+        ),
+      );
 
   void _onPdfPageChanged(int page, BookEntity book) {
     if (_currentPdfPage != page) {
@@ -231,6 +397,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   @override
   void dispose() {
     FolioNative.volumeKeys(null);
+    _clock?.cancel();
+    if (_speaking) FolioNative.stopSpeaking();
     // Leaving quickly must not lose the last page turned.
     if (_reflowSaveTimer?.isActive ?? false) {
       _reflowSaveTimer!.cancel();
@@ -285,7 +453,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                     child: SafeArea(
                       top: mode != 'reflow',
                       bottom: mode != 'reflow',
-                      child: Stack(
+                      child: Listener(
+                        onPointerDown: (_) => _lastActive = DateTime.now(),
+                        child: Stack(
                         children: [
                           Positioned.fill(
                             child: mode == 'reflow'
@@ -324,7 +494,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                               ),
                             ),
                           ),
+                          if (_speaking)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: MediaQuery.viewPaddingOf(context).bottom + 12,
+                              child: Center(child: _speechBar()),
+                            ),
                         ],
+                      ),
                       ),
                     ),
                   ),
@@ -525,12 +703,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               );
             },
           ),
-          if (!book.originalRelativePath.toLowerCase().endsWith('.epub'))
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert),
             tooltip: 'More Options',
             onSelected: (value) async {
+              if (value == 'read_aloud') _startReading();
+              if (value == 'notes') _showHighlights();
               if (value == 'toggle_mode') {
+                _stopReading();
                 final isOriginal = book.preferredReadingMode == 'original';
                 final newMode = isOriginal ? 'reflow' : 'original';
                 await ref
@@ -542,14 +722,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             itemBuilder: (context) {
               final isOriginal = book.preferredReadingMode == 'original';
               return [
-                PopupMenuItem(
-                  value: 'toggle_mode',
-                  child: Text(
-                    isOriginal
-                        ? 'Switch to Reflow Mode'
-                        : 'Switch to Original PDF',
+                if (!isOriginal) const PopupMenuItem(value: 'read_aloud', child: Text('Read aloud')),
+                if (!isOriginal) const PopupMenuItem(value: 'notes', child: Text('Highlights and notes')),
+                if (!book.originalRelativePath.toLowerCase().endsWith('.epub'))
+                  PopupMenuItem(
+                    value: 'toggle_mode',
+                    child: Text(isOriginal ? 'Switch to Reflow Mode' : 'Switch to Original PDF'),
                   ),
-                ),
               ];
             },
           ),
@@ -1091,6 +1270,8 @@ const SizedBox(height: 16),
           query: _isSearching ? _searchQuery : '',
           match: _matches.isEmpty ? null : _matches[_currentMatchIndex % _matches.length],
           onPlaceChanged: _saveReflowPlace,
+          onHold: _onHold,
+          highlights: _highlights,
           onCenterTap: () => setState(() => _showToolbar = !_showToolbar),
         );
       },

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/stats/reading_stats.dart';
+import 'backup_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
@@ -141,6 +143,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 decoration: FolioUi.card(context),
                 child: const ReadingStylePanel(),
               ),
+            ),
+          ),
+
+          _buildSectionHeader('READING GOAL', mutedColor),
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+              child: GoalCard(choose: true),
+            ),
+          ),
+
+          _buildSectionHeader('BACKUP', mutedColor),
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+              child: BackupCard(),
             ),
           ),
 

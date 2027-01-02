@@ -12,6 +12,8 @@ import '../../../core/theme/folio_ui.dart';
 import '../domain/book_repository.dart';
 import '../domain/document_model.dart';
 import '../domain/document_node.dart';
+import '../domain/highlights.dart';
+import 'notes_sheets.dart';
 import '../domain/reflow/reflow_paginator.dart';
 import 'reading_style.dart';
 
@@ -92,6 +94,10 @@ class ReflowView extends ConsumerStatefulWidget {
   final ReadingPosition? match;
   final VoidCallback onCenterTap;
   final VoidCallback onPlaceChanged;
+  final List<Highlight> highlights;
+
+  /// Text was pressed and held at this place.
+  final void Function(ReadingPosition place) onHold;
 
   const ReflowView({
     super.key,
@@ -103,6 +109,8 @@ class ReflowView extends ConsumerStatefulWidget {
     required this.originalPage,
     required this.onCenterTap,
     required this.onPlaceChanged,
+    required this.onHold,
+    this.highlights = const [],
     this.query = '',
     this.match,
   });
@@ -369,26 +377,62 @@ class _ReflowViewState extends ConsumerState<ReflowView> {
       ),
       // The style goes on the Text itself, or the app's default letter spacing
       // is added on screen but not when measuring, and the last line is cut.
-      child: Text.rich(_marked(text, slice, _style(node, theme.textColor)), style: _style(node, theme.textColor)),
+      child: GestureDetector(
+        onLongPressStart: (details) {
+          final style = _style(node, theme.textColor);
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            textDirection: TextDirection.ltr,
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout(maxWidth: body.width);
+          final at = painter.getPositionForOffset(details.localPosition).offset;
+          painter.dispose();
+          widget.onHold((node: slice.node, offset: slice.start + at));
+        },
+        child: Text.rich(_marked(text, slice, _style(node, theme.textColor)), style: _style(node, theme.textColor)),
+      ),
     );
   }
 
+  /// The slice's text with highlights and search matches painted behind it.
   TextSpan _marked(String text, PageSlice slice, TextStyle style) {
+    final node = widget.controller.nodes[slice.node];
+    final paints = <({int from, int to, Color color})>[];
+    final paragraph = textOf(node);
+    for (final h in widget.highlights) {
+      if (h.nodeId != node.id) continue;
+      final r = h.rangeIn(paragraph);
+      if (r != null) {
+        paints.add((from: r.start - slice.start, to: r.end - slice.start, color: highlightColors[h.color % 4]));
+      }
+    }
     final q = widget.query.toLowerCase();
     final lower = text.toLowerCase();
-    if (q.isEmpty || lower.length != text.length) return TextSpan(text: text, style: style);
-    final spans = <TextSpan>[];
-    var from = 0;
-    for (var i = lower.indexOf(q); i >= 0; i = lower.indexOf(q, i + q.length)) {
-      final current = widget.match?.node == slice.node && widget.match?.offset == slice.start + i;
-      spans
-        ..add(TextSpan(text: text.substring(from, i)))
-        ..add(TextSpan(
-            text: text.substring(i, i + q.length),
-            style: TextStyle(backgroundColor: FolioTheme.coral.withValues(alpha: current ? 0.6 : 0.25))));
-      from = i + q.length;
+    if (q.isNotEmpty && lower.length == text.length) {
+      for (var i = lower.indexOf(q); i >= 0; i = lower.indexOf(q, i + q.length)) {
+        final current = widget.match?.node == slice.node && widget.match?.offset == slice.start + i;
+        paints.add((from: i, to: i + q.length, color: FolioTheme.coral.withValues(alpha: current ? 0.6 : 0.25)));
+      }
     }
-    spans.add(TextSpan(text: text.substring(from)));
+    if (paints.isEmpty) return TextSpan(text: text, style: style);
+    // Cut wherever any colour starts or ends; a later colour wins.
+    final cuts = <int>{0, text.length};
+    for (final p in paints) {
+      cuts
+        ..add(p.from.clamp(0, text.length))
+        ..add(p.to.clamp(0, text.length));
+    }
+    final edges = cuts.toList()..sort();
+    final spans = <TextSpan>[];
+    for (var i = 0; i + 1 < edges.length; i++) {
+      Color? color;
+      for (final p in paints) {
+        if (p.from <= edges[i] && p.to >= edges[i + 1]) color = p.color;
+      }
+      spans.add(TextSpan(
+          text: text.substring(edges[i], edges[i + 1]),
+          style: color == null ? null : TextStyle(backgroundColor: color)));
+    }
     return TextSpan(style: style, children: spans);
   }
 }

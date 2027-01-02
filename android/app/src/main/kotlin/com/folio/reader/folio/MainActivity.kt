@@ -18,6 +18,8 @@ class MainActivity : FlutterActivity() {
     private var pendingBook: String? = null
     private var permissionResult: MethodChannel.Result? = null
     private var turnWithVolume = false
+    private val voice by lazy { ReadAloud(this) { runOnUiThread { channel?.invokeMethod("spoken", null) } } }
+    private var spoke = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // A restored activity must not reopen the book it was first started with.
@@ -49,6 +51,21 @@ class MainActivity : FlutterActivity() {
                         turnWithVolume = call.argument<Boolean>("on") ?: false
                         result.success(null)
                     }
+                    "speak" -> {
+                        spoke = true
+                        voice.speak(
+                            call.argument<String>("text") ?: "",
+                            (call.argument<Double>("rate") ?: 1.0).toFloat(),
+                        ) { ok -> runOnUiThread { result.success(ok) } }
+                    }
+                    "stopSpeaking" -> {
+                        if (spoke) voice.stop()
+                        result.success(null)
+                    }
+                    "restart" -> {
+                        result.success(null)
+                        restart()
+                    }
                     "requestNotifications" -> requestNotifications(result)
                     "setReminder" -> {
                         Reminders.set(
@@ -67,6 +84,17 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (spoke) voice.shutdown()
+        super.onDestroy()
+    }
+
+    private fun restart() {
+        val again = packageManager.getLaunchIntentForPackage(packageName) ?: return
+        startActivity(again.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        Runtime.getRuntime().exit(0)
     }
 
     override fun onNewIntent(intent: Intent) {

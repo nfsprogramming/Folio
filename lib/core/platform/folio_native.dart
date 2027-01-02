@@ -37,6 +37,22 @@ class FolioNative {
       _call<void>('setReminder', {'enabled': enabled, 'hour': hour, 'minute': minute});
 
   static void Function(bool forward)? _onVolumeKey;
+  static VoidCallback? _onSpoken;
+
+  /// Starts the app afresh, to finish restoring a backup.
+  static Future<void> restart() => _call<void>('restart');
+
+  /// Reads [text] aloud. [onDone] runs when all of it has been said.
+  /// False when the phone has no voice to use.
+  static Future<bool> speak(String text, double rate, VoidCallback onDone) async {
+    _onSpoken = onDone;
+    return await _call<bool>('speak', {'text': text, 'rate': rate}) ?? false;
+  }
+
+  static Future<void> stopSpeaking() {
+    _onSpoken = null;
+    return _call<void>('stopSpeaking');
+  }
 
   /// While [turn] is set, the volume keys call it instead of changing volume.
   static void volumeKeys(void Function(bool forward)? turn) {
@@ -49,6 +65,7 @@ class FolioNative {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'openBook') open(call.arguments as String);
       if (call.method == 'volumeKey') _onVolumeKey?.call(call.arguments as bool);
+      if (call.method == 'spoken') _onSpoken?.call();
     });
     _call<String>('takeOpenBook').then((id) {
       if (id != null) open(id);

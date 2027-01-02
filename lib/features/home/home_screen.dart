@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/profile/profile.dart';
+import '../../core/stats/reading_stats.dart';
 import '../../core/storage/book_covers.dart';
 import '../../core/theme/folio_theme.dart';
 import '../../core/theme/folio_ui.dart';
@@ -95,6 +96,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             padding: const EdgeInsets.only(bottom: FolioUi.bottomSpace),
             children: [
               _hero(context, hero),
+              if (hero.isNotEmpty)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(FolioUi.margin, 20, FolioUi.margin, 0),
+                  child: GoalCard(),
+                ),
               if (started.isNotEmpty) _shelf(context, 'Jump back in', started),
               if (added.isNotEmpty) _shelf(context, 'Recently added', added),
               if (rest.isEmpty) _findMore(context),
