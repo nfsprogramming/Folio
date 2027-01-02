@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'folio_theme.dart';
@@ -51,3 +52,15 @@ String authorLabel(String author) {
   if (name.endsWith('.epub')) return 'Imported EPUB';
   return author;
 }
+
+/// Status bar icons that can be read on what is behind them.
+const darkStatusIcons = SystemUiOverlayStyle(
+  statusBarColor: Colors.transparent,
+  statusBarIconBrightness: Brightness.dark,
+  statusBarBrightness: Brightness.light,
+);
+const lightStatusIcons = SystemUiOverlayStyle(
+  statusBarColor: Colors.transparent,
+  statusBarIconBrightness: Brightness.light,
+  statusBarBrightness: Brightness.dark,
+);

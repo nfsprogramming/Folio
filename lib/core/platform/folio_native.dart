@@ -36,8 +36,6 @@ class FolioNative {
   static Future<void> setReminder({required bool enabled, required int hour, required int minute}) =>
       _call<void>('setReminder', {'enabled': enabled, 'hour': hour, 'minute': minute});
 
-  static Future<bool> testNotification() async => await _call<bool>('testNotification') ?? false;
-
   static void Function(bool forward)? _onVolumeKey;
 
   /// While [turn] is set, the volume keys call it instead of changing volume.

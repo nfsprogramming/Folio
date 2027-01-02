@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:page_flip_view/pdf.dart';
@@ -213,35 +214,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   void _previousMatch() => _showMatch(_currentMatchIndex - 1 + _matches.length);
 
+  /// Night themes dim the printed page; the rest only tint the paper.
   ColorFilter? _getColorFilterForTheme(String themeName) {
-    switch (themeName) {
-      case 'sepia':
-        return PdfFlipBook.sepia;
-      case 'dark':
-        return PdfFlipBook.dim;
-      case 'amoled':
-        return PdfFlipBook.nightMode;
-      default:
-        return null;
-    }
+    if (themeName == 'amoled') return PdfFlipBook.nightMode;
+    if (ReaderThemeData.getTheme(themeName).isDark) return PdfFlipBook.dim;
+    return themeName == 'sepia' ? PdfFlipBook.sepia : null;
   }
 
   Color _getPaperColorForTheme(String themeName) {
-    switch (themeName) {
-      case 'sepia':
-        return PdfFlipBook.sepiaPaper;
-      case 'dark':
-        return PdfFlipBook.dimPaper;
-      case 'amoled':
-        return PdfFlipBook.nightPaper;
-      case 'sage':
-        return const Color(0xFFDDE7D8);
-      case 'mist':
-        return const Color(0xFFDCE8F0);
-      case 'classic':
-      default:
-        return Colors.white;
-    }
+    if (themeName == 'amoled') return PdfFlipBook.nightPaper;
+    if (ReaderThemeData.getTheme(themeName).isDark) return PdfFlipBook.dimPaper;
+    if (themeName == 'sepia') return PdfFlipBook.sepiaPaper;
+    return themeName == 'classic' ? Colors.white : ReaderThemeData.getTheme(themeName).backgroundColor;
   }
 
   @override
@@ -290,7 +274,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               final mode = book.preferredReadingMode;
               final readerTheme = ReaderThemeData.getTheme(settings.themeName);
 
-              return Container(
+              return AnnotatedRegion<SystemUiOverlayStyle>(
+                value: mode != 'reflow' || readerTheme.isDark ? lightStatusIcons : darkStatusIcons,
+                child: Container(
                     color: mode == 'reflow'
                         ? readerTheme.backgroundColor
                         : (Theme.of(context).brightness == Brightness.dark
@@ -341,7 +327,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                         ],
                       ),
                     ),
-                  )
+                  ),
+              )
                   .animate()
                   .fadeIn(duration: 600.ms, curve: Curves.easeOut)
                   .scaleXY(

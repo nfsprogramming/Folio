@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:folio/core/widgets/smooth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:folio/core/theme/folio_theme.dart';
@@ -50,6 +51,8 @@ class FolioApp extends ConsumerWidget {
       // The app is light only; reading pages have their own night themes.
       themeMode: ThemeMode.light,
       routerConfig: goRouter,
+      // Dark status bar icons everywhere, unless a screen asks for light ones.
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(value: darkStatusIcons, child: child!),
       debugShowCheckedModeBanner: false,
     );
   }

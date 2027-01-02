@@ -107,24 +107,7 @@ class ScaffoldWithNavBar extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: const BoxDecoration(
-                    color: FolioTheme.coral,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    'F',
-                    style: GoogleFonts.literata(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                ),
+                Image.asset('assets/app_logo.png', width: 38, height: 38),
                 const SizedBox(width: 10),
                 Text(
                   'Folio',

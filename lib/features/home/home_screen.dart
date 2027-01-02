@@ -90,6 +90,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
           final list = ListView(
             controller: _scroll,
+            // No bounce: the hero stays against the top edge, under the status bar.
+            physics: const ClampingScrollPhysics(),
             padding: const EdgeInsets.only(bottom: FolioUi.bottomSpace),
             children: [
               _hero(context, hero),
@@ -102,7 +104,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             valueListenable: _pastHero,
             child: list,
             builder: (context, past, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-              value: past ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
+              value: past ? darkStatusIcons : lightStatusIcons,
               child: Stack(children: [
                 child!,
                 Positioned(
@@ -144,6 +146,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 onPointerCancel: (_) => _play(),
                 child: PageView.builder(
                   controller: _pages,
+                  physics: const ClampingScrollPhysics(),
                   itemCount: books.length,
                   onPageChanged: (i) => setState(() => _page = i),
                   itemBuilder: (context, i) => _slide(context, books[i], i, top),
@@ -179,15 +182,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget _header(BuildContext context) {
     final profile = ref.watch(profileProvider);
     return Row(children: [
-      Container(
-        width: 32,
-        height: 32,
-        alignment: Alignment.center,
-        decoration: const BoxDecoration(color: FolioTheme.coral, shape: BoxShape.circle),
-        child: Text('F',
-            style: GoogleFonts.literata(
-                color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700, fontStyle: FontStyle.italic)),
-      ),
+      Image.asset('assets/app_logo.png', width: 38, height: 38),
       const SizedBox(width: 9),
       Text('Folio', style: GoogleFonts.literata(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700)),
       const Spacer(),

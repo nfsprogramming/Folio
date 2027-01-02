@@ -112,7 +112,7 @@ class _LiquidRowState extends State<_LiquidRow> with SingleTickerProviderStateMi
             final now = slots(amount);
             final pill = liquidEdges(slots((i) => i == _from ? 1 : 0)[_from],
                 slots((i) => i == widget.index ? 1 : 0)[widget.index], _t.value);
-            return Stack(children: [
+            return Stack(clipBehavior: Clip.none, children: [
               Positioned(
                 left: pill.left,
                 width: pill.right - pill.left,

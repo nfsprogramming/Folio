@@ -85,9 +85,6 @@ class _PhoneSettingsCardState extends ConsumerState<PhoneSettingsCard> {
                   })
                 : const SizedBox(width: double.infinity),
           ),
-          row(Icons.send_outlined, 'Send a test notification', 'Check that reminders reach you', () async {
-            if (await _allowed()) await FolioNative.testNotification();
-          }),
         ]),
       ),
     );

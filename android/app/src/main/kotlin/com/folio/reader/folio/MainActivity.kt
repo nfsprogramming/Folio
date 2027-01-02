@@ -59,7 +59,6 @@ class MainActivity : FlutterActivity() {
                         )
                         result.success(null)
                     }
-                    "testNotification" -> result.success(Reminders.show(this@MainActivity))
                     "takeOpenBook" -> {
                         result.success(pendingBook)
                         pendingBook = null

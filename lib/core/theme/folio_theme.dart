@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'folio_ui.dart';
+
 enum ReaderThemePreset { paper, white, night }
 
 class ReaderThemeColors {
@@ -89,6 +91,7 @@ class FolioTheme {
       cardColor: lightPanel,
       appBarTheme: const AppBarTheme(
         backgroundColor: lightBg,
+        systemOverlayStyle: darkStatusIcons,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
       ),

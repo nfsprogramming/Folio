@@ -58,13 +58,23 @@ class ReaderThemeData {
   Color get secondaryTextColor => textColor.withValues(alpha: 0.6);
   Color get dividerColor => textColor.withValues(alpha: 0.18);
   Color get selectionColor => textColor.withValues(alpha: 0.25);
+  bool get isDark => backgroundColor.computeLuminance() < 0.2;
 
   static const Map<String, ReaderThemeData> all = {
     'classic': ReaderThemeData._('Classic', Color(0xFFFFFDF7), Color(0xFF292820)),
+    'ivory': ReaderThemeData._('Ivory', Color(0xFFFAF3E0), Color(0xFF3A3226)),
     'sepia': ReaderThemeData._('Sepia', Color(0xFFF1E4C8), Color(0xFF4B3828)),
-    'sage': ReaderThemeData._('Sage', Color(0xFFDDE7D8), Color(0xFF263629)),
+    'sand': ReaderThemeData._('Sand', Color(0xFFE6D8BD), Color(0xFF3F3424)),
+    'peach': ReaderThemeData._('Peach', Color(0xFFFBE3CF), Color(0xFF4A2F1D)),
+    'rose': ReaderThemeData._('Rose', Color(0xFFF7E1E0), Color(0xFF4A2C2E)),
+    'lavender': ReaderThemeData._('Lavender', Color(0xFFE9E4F5), Color(0xFF2F2A45)),
     'mist': ReaderThemeData._('Mist', Color(0xFFDCE8F0), Color(0xFF253847)),
+    'sage': ReaderThemeData._('Sage', Color(0xFFDDE7D8), Color(0xFF263629)),
     'dark': ReaderThemeData._('Dark', Color(0xFF252525), Color(0xFFF2F0E9)),
+    'coffee': ReaderThemeData._('Coffee', Color(0xFF2E241E), Color(0xFFE8DCCB)),
+    'midnight': ReaderThemeData._('Midnight', Color(0xFF1B2233), Color(0xFFD6DEF0)),
+    'forest': ReaderThemeData._('Forest', Color(0xFF1E2B23), Color(0xFFD5E3D6)),
+    'slate': ReaderThemeData._('Slate', Color(0xFF33393F), Color(0xFFE4E8EC)),
     'amoled': ReaderThemeData._('AMOLED', Color(0xFF090909), Color(0xFFF5F5F5)),
   };
 
