@@ -21,7 +21,22 @@ const readerFonts = {
   'inter': 'Inter',
   'lexend': 'Lexend',
   'atkinson': 'Atkinson Hyperlegible',
+  'fell': 'IM Fell English',
+  'hand': 'Caveat',
+  'typewriter': 'Special Elite',
 };
+
+/// A page colour and a typeface that suit each other, applied in one tap.
+typedef ReadingCombo = ({String name, String theme, String font, double size, double spacing});
+
+const readingCombos = <ReadingCombo>[
+  (name: 'Old Vintage', theme: 'vintage', font: 'fell', size: 19, spacing: 1.5),
+  (name: 'Old Letter', theme: 'vintage', font: 'hand', size: 22, spacing: 1.3),
+  (name: 'Typewriter', theme: 'ivory', font: 'typewriter', size: 16, spacing: 1.6),
+  (name: 'Classic Book', theme: 'sepia', font: 'garamond', size: 19, spacing: 1.4),
+  (name: 'Night Lamp', theme: 'coffee', font: 'lora', size: 17, spacing: 1.6),
+  (name: 'Easy Read', theme: 'classic', font: 'atkinson', size: 18, spacing: 1.7),
+];
 
 TextStyle readerFont(String id, {FontWeight? weight}) =>
     GoogleFonts.getFont(readerFonts[id] ?? 'Literata', fontWeight: weight);
@@ -64,7 +79,7 @@ class ReaderThemeData {
     'classic': ReaderThemeData._('Classic', Color(0xFFFFFDF7), Color(0xFF292820)),
     'ivory': ReaderThemeData._('Ivory', Color(0xFFFAF3E0), Color(0xFF3A3226)),
     'sepia': ReaderThemeData._('Sepia', Color(0xFFF1E4C8), Color(0xFF4B3828)),
-    'sand': ReaderThemeData._('Sand', Color(0xFFE6D8BD), Color(0xFF3F3424)),
+    'vintage': ReaderThemeData._('Vintage', Color(0xFFEAD9AE), Color(0xFF46301C)),
     'peach': ReaderThemeData._('Peach', Color(0xFFFBE3CF), Color(0xFF4A2F1D)),
     'rose': ReaderThemeData._('Rose', Color(0xFFF7E1E0), Color(0xFF4A2C2E)),
     'lavender': ReaderThemeData._('Lavender', Color(0xFFE9E4F5), Color(0xFF2F2A45)),
@@ -116,6 +131,8 @@ class ReaderSettingsNotifier extends AsyncNotifier<ReaderSettings> {
   void updateLineHeight(double height) => _change((s) => s.copyWith(lineHeight: height));
   void updateFontFamily(String family) => _change((s) => s.copyWith(fontFamily: family));
   void reset() => _save(const ReaderSettings());
+  void applyCombo(ReadingCombo c) =>
+      _save(ReaderSettings(themeName: c.theme, fontFamily: c.font, fontSize: c.size, lineHeight: c.spacing));
 }
 
 final readerSettingsProvider =
@@ -171,6 +188,43 @@ class _ReadingStylePanelState extends ConsumerState<ReadingStylePanel> {
       );
     }
 
+    Widget combo(ReadingCombo c) {
+      final t = ReaderThemeData.getTheme(c.theme);
+      final on = settings.themeName == c.theme &&
+          settings.fontFamily == c.font &&
+          settings.fontSize == c.size &&
+          settings.lineHeight == c.spacing;
+      return Semantics(
+        button: true,
+        selected: on,
+        child: Pressable(
+          child: GestureDetector(
+            onTap: () => notifier.applyCombo(c),
+            child: AnimatedContainer(
+              duration: FolioUi.medium,
+              curve: FolioUi.curve,
+              width: 118,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              decoration: BoxDecoration(
+                color: t.backgroundColor,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: on ? FolioTheme.coral : FolioUi.line(context), width: on ? 2.5 : 1),
+              ),
+              // Shrinks rather than overflows when the phone's text is large.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(children: [
+                  Text('Aa', style: readerFont(c.font).copyWith(color: t.textColor, fontSize: 28, height: 1.1)),
+                  const SizedBox(height: 4),
+                  Text(c.name, style: readerFont(c.font).copyWith(color: t.textColor, fontSize: 14, height: 1.1)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     Widget typeface(String id) {
       final on = settings.fontFamily == id;
       return Pressable(
@@ -205,6 +259,18 @@ class _ReadingStylePanelState extends ConsumerState<ReadingStylePanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        Text('Reading combos', style: label),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 88,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: readingCombos.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) => combo(readingCombos[i]),
+          ),
+        ),
+        const SizedBox(height: 16),
         Text('Page theme', style: label),
         const SizedBox(height: 10),
         for (var i = 0; i < names.length; i += 3)

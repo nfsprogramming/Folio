@@ -29,9 +29,12 @@ Stream<LicenseEntry> _fontLicenses() async* {
   const families = [
     'AtkinsonHyperlegible', 'CrimsonPro', 'EBGaramond', 'Inter', 'Lexend',
     'Literata', 'Lora', 'Merriweather', 'PlusJakartaSans', 'SourceSerif4',
+    'Caveat', 'IMFellEnglish',
   ];
   for (final family in families) {
     final text = await rootBundle.loadString('assets/fonts/OFL-$family.txt');
     yield LicenseEntryWithLineBreaks(['$family font'], text);
   }
+  final apache = await rootBundle.loadString('assets/fonts/Apache-SpecialElite.txt');
+  yield LicenseEntryWithLineBreaks(['SpecialElite font'], apache);
 }
