@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:folio/core/theme/app_colors.dart';
 import 'package:folio/core/theme/theme_provider.dart';
+import 'package:folio/core/profile/profile.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
@@ -15,6 +16,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
+  final _name = TextEditingController();
   bool _isSaving = false;
   bool _navigationDone = false;
   String? _errorMessage;
@@ -22,6 +24,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   @override
   void dispose() {
     _pageController.dispose();
+    _name.dispose();
     super.dispose();
   }
 
@@ -35,6 +38,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
     try {
       final prefs = ref.read(sharedPreferencesProvider);
+      if (_name.text.trim().isNotEmpty) await ref.read(profileProvider.notifier).setName(_name.text);
       final success = await prefs.setBool('has_completed_onboarding', true);
 
       if (!mounted) return;
@@ -59,7 +63,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   void _nextPage() {
-    if (_currentPage < 2) {
+    if (_currentPage < 3) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
@@ -197,6 +201,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     _buildPageOne(isDark, theme),
                     _buildPageTwo(isDark, theme),
                     _buildPageThree(isDark, theme),
+                    _buildNamePage(theme),
                   ],
                 ),
               ),
@@ -208,7 +213,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   duration: const Duration(milliseconds: 250),
                   transitionBuilder: (child, animation) =>
                       FadeTransition(opacity: animation, child: child),
-                  child: _currentPage == 2
+                  child: _currentPage == 3
                       ? _buildFinalControls(inkColor, theme)
                       : _buildNextControls(inkColor, theme),
                 ),
@@ -309,7 +314,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
     return Row(
       mainAxisSize: MainAxisSize.min,
-      children: List.generate(3, (index) {
+      children: List.generate(4, (index) {
         return AnimatedContainer(
           duration: const Duration(milliseconds: 250),
           curve: Curves.easeInOut,
@@ -745,7 +750,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     isSelected: !isDark,
                   ),
                   const SizedBox(width: 12),
-                  // Dark theme swatch
+                  // Night page swatch
                   _buildThemeCircle(
                     AppColors.darkCanvas,
                     AppColors.darkPrimaryInk,
@@ -764,6 +769,40 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildNamePage(ThemeData theme) {
+    final ink = theme.colorScheme.onSurface;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+      child: Column(children: [
+        ValueListenableBuilder(
+          valueListenable: _name,
+          builder: (context, value, _) => ProfileAvatar(Profile(value.text.trim(), ''), size: 112),
+        ),
+        const SizedBox(height: 28),
+        Text('Your good name',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: ink)),
+        const SizedBox(height: 10),
+        const Text('It stays on this phone, and your avatar is made from it.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 15, color: AppColors.mutedOliveAccent, height: 1.5)),
+        const SizedBox(height: 24),
+        TextField(
+          controller: _name,
+          textAlign: TextAlign.center,
+          textCapitalization: TextCapitalization.words,
+          maxLength: 30,
+          onSubmitted: (_) => _completeOnboarding(),
+          decoration: InputDecoration(
+            hintText: 'Your good name',
+            counterText: '',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(999)),
+          ),
+        ),
+      ]),
     );
   }
 

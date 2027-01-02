@@ -1,0 +1,59 @@
+import 'package:flutter/services.dart';
+
+/// The Android side: home screen widget and local notifications.
+/// Every call is harmless where there is no Android side to answer it.
+class FolioNative {
+  FolioNative._();
+
+  static const _channel = MethodChannel('folio/native');
+
+  static Future<T?> _call<T>(String method, [Map<String, Object?>? args]) async {
+    try {
+      return await _channel.invokeMethod<T>(method, args);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  static Future<void> sync({String? bookId, String? title, String? author, int progress = 0, String? coverPath, String? detail}) =>
+      _call<void>('sync', {
+        'bookId': bookId,
+        'title': title,
+        'author': author,
+        'progress': progress,
+        'coverPath': coverPath,
+        'detail': detail,
+      });
+
+  /// False when this launcher cannot place widgets for an app.
+  /// [size] is 'small', 'wide' or 'large'.
+  static Future<bool> pinWidget(String size) async => await _call<bool>('pinWidget', {'size': size}) ?? false;
+
+  static Future<bool> requestNotifications() async => await _call<bool>('requestNotifications') ?? false;
+
+  static Future<void> setReminder({required bool enabled, required int hour, required int minute}) =>
+      _call<void>('setReminder', {'enabled': enabled, 'hour': hour, 'minute': minute});
+
+  static Future<bool> testNotification() async => await _call<bool>('testNotification') ?? false;
+
+  static void Function(bool forward)? _onVolumeKey;
+
+  /// While [turn] is set, the volume keys call it instead of changing volume.
+  static void volumeKeys(void Function(bool forward)? turn) {
+    _onVolumeKey = turn;
+    _call<void>('volumeKeys', {'on': turn != null});
+  }
+
+  /// Calls [open] for a book tapped in the widget or a notification.
+  static void listen(void Function(String bookId) open) {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'openBook') open(call.arguments as String);
+      if (call.method == 'volumeKey') _onVolumeKey?.call(call.arguments as bool);
+    });
+    _call<String>('takeOpenBook').then((id) {
+      if (id != null) open(id);
+    });
+  }
+}

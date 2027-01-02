@@ -30,10 +30,11 @@ class PdfPageInfo {
 }
 
 abstract class PdfExtractionAdapter {
+  set askPassword(Future<String?> Function()? ask);
   Future<void> openDocument(File file);
   int get pageCount;
   Future<PdfPageInfo> getPageInfo(int pageNumber);
   Future<List<PdfTextSpan>> extractText(int pageNumber);
-  Future<Uint8List?> renderPageToImage(int pageNumber, {required double scale});
+  Future<({Uint8List pixels, int width, int height})?> renderPageToImage(int pageNumber, {required double scale});
   Future<void> closeDocument();
 }

@@ -48,6 +48,14 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     return update(booksTable).replace(book);
   }
 
+  Future<void> patchBook(String id, BooksTableCompanion changes) {
+    return (update(booksTable)..where((t) => t.id.equals(id))).write(changes);
+  }
+
+  Stream<BookEntity?> watchBookById(String id) {
+    return (select(booksTable)..where((t) => t.id.equals(id))).watchSingleOrNull();
+  }
+
   Future<void> setFavorite(String bookId, bool isFavorite) {
     return (update(booksTable)..where((t) => t.id.equals(bookId))).write(
       BooksTableCompanion(isFavorite: Value(isFavorite)),

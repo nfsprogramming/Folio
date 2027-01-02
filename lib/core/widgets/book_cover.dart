@@ -1,3 +1,5 @@
+import 'package:folio/core/storage/book_covers.dart';
+import 'package:folio/core/theme/folio_ui.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -99,8 +101,12 @@ class BookCoverWidget extends StatelessWidget {
   final bool showDetails;
   final VoidCallback? onTap;
 
+  /// Lets the saved cover picture be shown, when the book has one.
+  final String? bookId;
+
   const BookCoverWidget({
     super.key,
+    this.bookId,
     required this.title,
     this.author = 'Unknown Author',
     this.width,
@@ -121,6 +127,7 @@ class BookCoverWidget extends StatelessWidget {
   }) {
     return BookCoverWidget(
       key: key,
+      bookId: book.id,
       title: book.title,
       author: book.originalFileName,
       width: width,
@@ -239,7 +246,7 @@ class BookCoverWidget extends StatelessWidget {
                         color: palette.textColor.withValues(alpha: 0.65),
                       ),
                       Text(
-                        author,
+                        authorLabel(author),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.plusJakartaSans(
@@ -257,6 +264,20 @@ class BookCoverWidget extends StatelessWidget {
         );
       },
     );
+
+    final picture = BookCovers.find(bookId);
+    if (picture != null) {
+      final drawn = coverWidget;
+      coverWidget = LayoutBuilder(builder: (context, constraints) {
+        final w = width ?? constraints.maxWidth;
+        final h = height ?? w * 1.5;
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.file(picture,
+              width: w, height: h, fit: BoxFit.cover, cacheWidth: 600, errorBuilder: (_, _, _) => drawn),
+        );
+      });
+    }
 
     if (onTap != null) {
       return MouseRegion(

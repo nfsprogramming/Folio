@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/widgets/liquid.dart';
 import '../../core/database/app_database.dart';
 import '../../core/theme/folio_theme.dart';
+import '../../core/theme/folio_ui.dart';
 import '../../core/widgets/book_cover.dart';
 import '../library/domain/book_repository.dart';
 
@@ -136,39 +138,12 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
 
               // Filter Tabs
               SliverToBoxAdapter(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      _buildTab(
-                        'All',
-                        FavoritesFilter.all,
-                        isDark,
-                        panelColor,
-                        inkColor,
-                        mutedColor,
-                      ),
-                      _buildTab(
-                        'Reading',
-                        FavoritesFilter.reading,
-                        isDark,
-                        panelColor,
-                        inkColor,
-                        mutedColor,
-                      ),
-                      _buildTab(
-                        'Finished',
-                        FavoritesFilter.finished,
-                        isDark,
-                        panelColor,
-                        inkColor,
-                        mutedColor,
-                      ),
-                    ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: FolioUi.margin, vertical: 8),
+                  child: LiquidTabs(
+                    labels: const ['All', 'Reading', 'Finished'],
+                    index: _currentFilter.index,
+                    onChanged: (i) => setState(() => _currentFilter = FavoritesFilter.values[i]),
                   ),
                 ),
               ),
@@ -371,51 +346,12 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                   ),
                 ),
 
-              const SliverToBoxAdapter(child: SizedBox(height: 96)),
+              const SliverToBoxAdapter(child: SizedBox(height: FolioUi.bottomSpace)),
             ],
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(child: BookLoader()),
         error: (err, stack) => Center(child: Text('Error: $err')),
-      ),
-    );
-  }
-
-  Widget _buildTab(
-    String label,
-    FavoritesFilter filter,
-    bool isDark,
-    Color panelColor,
-    Color inkColor,
-    Color mutedColor,
-  ) {
-    final isSelected = _currentFilter == filter;
-
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: InkWell(
-        onTap: () => setState(() => _currentFilter = filter),
-        borderRadius: BorderRadius.circular(999),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? (isDark ? FolioTheme.lightPanel : FolioTheme.lightInk)
-                : panelColor,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            label,
-            style: GoogleFonts.plusJakartaSans(
-              color: isSelected
-                  ? (isDark ? FolioTheme.lightInk : FolioTheme.lightPanel)
-                  : mutedColor,
-              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-              fontSize: 14,
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -428,6 +364,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
           child: Stack(
             children: [
               BookCoverWidget(
+                bookId: book.id,
                 title: book.title,
                 author: book.originalFileName,
                 onTap: () => context.push('/reader/${book.id}'),
@@ -448,7 +385,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
           ),
         ),
         Text(
-          book.originalFileName,
+          authorLabel(book.originalFileName),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: GoogleFonts.plusJakartaSans(color: mutedColor, fontSize: 12),
@@ -478,6 +415,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
       child: Row(
         children: [
           BookCoverWidget(
+            bookId: book.id,
             title: book.title,
             author: book.originalFileName,
             width: 54,
@@ -504,7 +442,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    book.originalFileName,
+                    authorLabel(book.originalFileName),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.plusJakartaSans(
@@ -531,32 +469,8 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
     );
   }
 
-  Widget _buildHeartButton(BookEntity book) {
-    return GestureDetector(
-      onTap: () {
-        ref
-            .read(bookRepositoryProvider)
-            .toggleFavorite(book.id, !book.isFavorite);
-      },
-      child: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.88),
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.1),
-              blurRadius: 4,
-            ),
-          ],
-        ),
-        child: const Icon(
-          Icons.favorite_rounded,
-          size: 18,
-          color: FolioTheme.coral,
-        ),
-      ),
-    );
-  }
+  Widget _buildHeartButton(BookEntity book) => HeartButton(
+        on: book.isFavorite,
+        onTap: () => ref.read(bookRepositoryProvider).toggleFavorite(book.id, !book.isFavorite),
+      );
 }

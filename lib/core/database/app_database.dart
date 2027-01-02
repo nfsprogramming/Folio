@@ -47,6 +47,13 @@ class AppDatabase extends _$AppDatabase {
       },
       beforeOpen: (details) async {
         await customStatement('PRAGMA foreign_keys = ON');
+        // A job killed mid-run must not stay "processing" for ever.
+        if (!details.wasCreated) {
+          await customStatement(
+            "UPDATE books_table SET processing_status = 'failed', processing_error = 'Import was interrupted.' "
+            "WHERE processing_status IN ('processing', 'queued')",
+          );
+        }
         try {
           await customStatement(
             'ALTER TABLE books_table ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0',

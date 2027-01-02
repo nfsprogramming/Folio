@@ -2,13 +2,41 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/folio_theme.dart';
+import '../../core/theme/folio_ui.dart';
+import '../../core/widgets/liquid.dart';
+import '../../core/widgets/smooth.dart';
+import '../library/presentation/reading_style.dart';
 
 class PackageLicenseData {
   final String packageName;
   final List<LicenseEntry> entries;
 
   PackageLicenseData(this.packageName, this.entries);
+}
+
+/// The common licences, and what each one means in everyday words.
+({String name, String meaning}) describeLicense(String text) {
+  final t = text.toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  if (t.contains('apache license')) {
+    return (name: 'Apache 2.0', meaning: 'Free to use and change. Keep the notices; patent rights are included.');
+  }
+  if (t.contains('mozilla public license')) {
+    return (name: 'Mozilla Public License', meaning: 'Free to use. Changes to its own files must be shared.');
+  }
+  if (t.contains('sil open font license')) {
+    return (name: 'Open Font License', meaning: 'A free font that may be used and shared with apps.');
+  }
+  if (t.contains('gnu lesser general public')) {
+    return (name: 'LGPL', meaning: 'Free to use. Changes to the library itself must be shared.');
+  }
+  if (t.contains('permission is hereby granted, free of charge')) {
+    return (name: 'MIT', meaning: 'Free to use, change and share. Keep the copyright notice.');
+  }
+  if (t.contains('redistribution and use in source and binary forms')) {
+    return (name: 'BSD', meaning: 'Free to use and share. Keep the notice; do not imply endorsement.');
+  }
+  return (name: 'Licence', meaning: 'The full terms are below.');
 }
 
 class PremiumLicenseScreen extends StatefulWidget {
@@ -19,268 +47,90 @@ class PremiumLicenseScreen extends StatefulWidget {
 }
 
 class _PremiumLicenseScreenState extends State<PremiumLicenseScreen> {
-  final _searchController = TextEditingController();
-  List<PackageLicenseData> _allPackages = [];
-  List<PackageLicenseData> _filteredPackages = [];
-  bool _isLoading = true;
+  List<PackageLicenseData>? _all;
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
-    _loadLicenses();
-    _searchController.addListener(_onSearchChanged);
+    _load();
   }
 
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadLicenses() async {
-    final Map<String, List<LicenseEntry>> packageMap = {};
-
+  Future<void> _load() async {
+    final map = <String, List<LicenseEntry>>{};
     await for (final entry in LicenseRegistry.licenses) {
       for (final package in entry.packages) {
-        packageMap.putIfAbsent(package, () => []).add(entry);
+        map.putIfAbsent(package, () => []).add(entry);
       }
     }
-
-    final sortedPackages =
-        packageMap.entries
-            .map((e) => PackageLicenseData(e.key, e.value))
-            .toList()
-          ..sort(
-            (a, b) => a.packageName.toLowerCase().compareTo(
-              b.packageName.toLowerCase(),
-            ),
-          );
-
-    if (mounted) {
-      setState(() {
-        _allPackages = sortedPackages;
-        _filteredPackages = sortedPackages;
-        _isLoading = false;
-      });
-    }
-  }
-
-  void _onSearchChanged() {
-    final query = _searchController.text.toLowerCase().trim();
-    if (query.isEmpty) {
-      setState(() {
-        _filteredPackages = _allPackages;
-      });
-      return;
-    }
-
-    setState(() {
-      _filteredPackages = _allPackages.where((pkg) {
-        return pkg.packageName.toLowerCase().contains(query);
-      }).toList();
-    });
+    final all = [for (final e in map.entries) PackageLicenseData(e.key, e.value)]
+      ..sort((a, b) => a.packageName.toLowerCase().compareTo(b.packageName.toLowerCase()));
+    if (mounted) setState(() => _all = all);
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
+    final all = _all;
+    final shown = all?.where((p) => p.packageName.toLowerCase().contains(_query)).toList() ?? [];
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.pop(),
-        ),
-      ),
+      backgroundColor: FolioUi.bg(context),
       body: SafeArea(
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeader(theme),
-                  _buildSearchBar(theme),
-                  Expanded(
-                    child: _filteredPackages.isEmpty
-                        ? _buildEmptyState(theme)
-                        : ListView.separated(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24,
-                              vertical: 16,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 8, FolioUi.margin, 0),
+            child: Row(children: [
+              IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: () => context.pop()),
+              Text('Open source', style: FolioUi.title(context)),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(FolioUi.margin, 8, FolioUi.margin, 4),
+            child: Text('Folio is built with these free projects. Tap one to read its licence.',
+                style: FolioUi.small(context).copyWith(fontSize: 14)),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: FolioUi.margin, vertical: 10),
+            child: TextField(
+              onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+              decoration: InputDecoration(
+                hintText: 'Search',
+                prefixIcon: const Icon(Icons.search_rounded),
+                filled: true,
+                fillColor: FolioUi.panel(context),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(FolioUi.pill), borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+          Expanded(
+            child: all == null
+                ? const Center(child: BookLoader())
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(FolioUi.margin, 4, FolioUi.margin, 24),
+                    itemCount: shown.length,
+                    itemBuilder: (context, i) {
+                      final package = shown[i];
+                      final kind = describeLicense(package.entries.first.paragraphs.map((p) => p.text).join(' '));
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Pressable(
+                          child: Material(
+                            color: FolioUi.panel(context),
+                            borderRadius: BorderRadius.circular(18),
+                            child: ListTile(
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                              title: Text(package.packageName, style: FolioUi.bookTitle(context)),
+                              subtitle: Text(kind.name, style: FolioUi.small(context)),
+                              trailing: Icon(Icons.chevron_right_rounded, color: FolioUi.muted(context)),
+                              onTap: () => context.push('/licenses/detail', extra: package),
                             ),
-                            itemCount: _filteredPackages.length,
-                            separatorBuilder: (context, index) => Divider(
-                              height: 1,
-                              color: theme.colorScheme.outline.withValues(
-                                alpha: 0.1,
-                              ),
-                            ),
-                            itemBuilder: (context, index) {
-                              final pkg = _filteredPackages[index];
-                              return _PackageListTile(package: pkg);
-                            },
                           ),
-                  ),
-                ],
-              ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(ThemeData theme) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'OPEN SOURCE',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: AppColors.mutedOliveAccent,
-              letterSpacing: 1.2,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Built on open source',
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.5,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Folio is made possible by the open-source community. '
-            'Below are the ${_allPackages.length} packages and licenses that power this experience.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-              height: 1.5,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSearchBar(ThemeData theme) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Container(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: theme.colorScheme.outline.withValues(alpha: 0.2),
-          ),
-        ),
-        child: TextField(
-          controller: _searchController,
-          decoration: InputDecoration(
-            hintText: 'Search packages...',
-            hintStyle: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-            ),
-            prefixIcon: Icon(
-              Icons.search,
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-              size: 20,
-            ),
-            suffixIcon: _searchController.text.isNotEmpty
-                ? IconButton(
-                    icon: Icon(
-                      Icons.close,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                      size: 20,
-                    ),
-                    onPressed: () {
-                      _searchController.clear();
-                      FocusScope.of(context).unfocus();
+                        ),
+                      );
                     },
-                  )
-                : null,
-            border: InputBorder.none,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 14,
-            ),
-          ),
-          style: theme.textTheme.bodyMedium,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(ThemeData theme) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.search_off_rounded,
-            size: 48,
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'No packages found',
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PackageListTile extends StatelessWidget {
-  final PackageLicenseData package;
-
-  const _PackageListTile({required this.package});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final licenseCount = package.entries.length;
-
-    return InkWell(
-      onTap: () {
-        context.push('/licenses/detail', extra: package);
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    package.packageName,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$licenseCount license${licenseCount == 1 ? '' : 's'}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.chevron_right,
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
-            ),
-          ],
-        ),
+          ),
+        ]),
       ),
     );
   }
@@ -293,66 +143,41 @@ class LicenseDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
+    final text = readerFont('serif').copyWith(fontSize: 15, height: 1.65, color: FolioUi.ink(context));
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: FolioUi.bg(context),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.pop(),
-        ),
-        title: Text(
-          package.packageName,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        centerTitle: true,
+        leading: IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: () => context.pop()),
+        title: Text(package.packageName, style: FolioUi.heading(context)),
       ),
-      body: SafeArea(
+      body: SelectionArea(
         child: ListView.builder(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(FolioUi.margin, 8, FolioUi.margin, 32),
           itemCount: package.entries.length,
-          itemBuilder: (context, index) {
-            final entry = package.entries[index];
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (package.entries.length > 1) ...[
-                    Text(
-                      'License ${index + 1}',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: AppColors.mutedOliveAccent,
-                        letterSpacing: 1.2,
-                        fontWeight: FontWeight.w600,
-                      ),
+          itemBuilder: (context, i) {
+            final paragraphs = package.entries[i].paragraphs.toList();
+            final kind = describeLicense(paragraphs.map((p) => p.text).join(' '));
+            return Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.all(20),
+              decoration: FolioUi.card(context),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(kind.name, style: FolioUi.heading(context).copyWith(color: FolioTheme.coral)),
+                const SizedBox(height: 4),
+                Text(kind.meaning, style: FolioUi.small(context).copyWith(fontSize: 13)),
+                const Divider(height: 28),
+                for (final p in paragraphs)
+                  Padding(
+                    // Centred paragraphs carry a negative indent.
+                    padding: EdgeInsets.only(left: p.indent > 0 ? p.indent * 14.0 : 0, bottom: 14),
+                    child: Text(
+                      p.text,
+                      textAlign: p.indent < 0 ? TextAlign.center : TextAlign.start,
+                      style: p.indent < 0 ? text.copyWith(fontWeight: FontWeight.w700) : text,
                     ),
-                    const SizedBox(height: 16),
-                  ],
-                  ...entry.paragraphs.map((p) {
-                    return Padding(
-                      padding: EdgeInsets.only(
-                        left: p.indent * 16.0,
-                        bottom: 12.0,
-                      ),
-                      child: Text(
-                        p.text,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.8,
-                          ),
-                          height: 1.5,
-                        ),
-                      ),
-                    );
-                  }),
-                ],
-              ),
+                  ),
+              ]),
             );
           },
         ),

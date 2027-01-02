@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:background="@drawable/notification_card" android:orientation="vertical" android:padding="14dp">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+      <TextView android:id="@+id/note_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:ellipsize="end" android:maxLines="2" android:textColor="#2B2A28" android:textSize="15sp"
+    android:textStyle="bold"   />
+      <TextView android:id="@+id/note_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:ellipsize="end" android:maxLines="3" android:textColor="#4A463F" android:textSize="13sp"
+      android:layout_marginTop="4dp" />
+    </LinearLayout>
+    <ImageView android:id="@+id/note_cover" android:layout_width="52dp" android:layout_height="78dp"
+        android:contentDescription="@string/widget_label" android:scaleType="fitCenter" android:layout_marginStart="12dp" />
+  </LinearLayout>
+  <ProgressBar android:id="@+id/note_progress" style="?android:attr/progressBarStyleHorizontal"
+    android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="10dp"
+    android:progressDrawable="@drawable/widget_progress" />
+  <TextView android:id="@+id/note_detail" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:ellipsize="end" android:maxLines="1" android:textColor="#7A7367" android:textSize="11sp"
+      android:layout_marginTop="4dp" />
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+    <TextView android:id="@+id/note_open" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1"
+      android:background="@drawable/pill_coral" android:gravity="center" android:text="@string/open_folio" android:textColor="#FFFFFF"
+      android:textSize="13sp" android:textStyle="bold"  />
+    <TextView android:id="@+id/note_later" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1"
+      android:background="@drawable/pill_outline" android:gravity="center" android:text="@string/remind_later" android:textColor="#7A7367"
+      android:textSize="13sp" android:textStyle="bold" android:layout_marginStart="8dp" />
+  </LinearLayout>
+</LinearLayout>

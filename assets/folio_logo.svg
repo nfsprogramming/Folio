@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Folio</title>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="#F7F2E9"/>
+  <path d="M144 112Q144 96 160 96H316L384 164V188H232V416L188 380L144 416Z" fill="#E0735C"/>
+  <path d="M316 96V148Q316 164 332 164H384Z" fill="#D1A04A"/>
+  <path d="M256 228H342Q362 228 362 248V260Q362 280 342 280H256Z" fill="#2B2A28"/>
+</svg>

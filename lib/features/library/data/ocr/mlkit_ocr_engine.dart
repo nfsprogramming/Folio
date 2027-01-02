@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui';
+
+import 'package:image/image.dart' as img;
 
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
@@ -28,34 +30,20 @@ class MlKitOcrEngine implements OcrEngine {
 
     final recognizer = _englishRecognizer!;
 
-    final inputImage = InputImage.fromBytes(
-      bytes: pixels,
-      metadata: InputImageMetadata(
-        size: Size(width.toDouble(), height.toDouble()),
-        rotation: InputImageRotation.rotation0deg,
-        format: InputImageFormat.bgra8888,
-        bytesPerRow: width * 4,
-      ),
-    );
-
+    final png = img.encodePng(img.Image.fromBytes(
+      width: width, height: height, bytes: pixels.buffer, order: img.ChannelOrder.bgra));
+    final dir = await Directory.systemTemp.createTemp('folio_ocr');
     try {
-      final recognizedText = await recognizer.processImage(inputImage);
-
-      final blocks = recognizedText.blocks.map((block) {
-        return OcrTextBlock(
-          text: block.text,
-          left: block.boundingBox.left,
-          top: block.boundingBox.top,
-          right: block.boundingBox.right,
-          bottom: block.boundingBox.bottom,
-          confidence: null,
-        );
-      }).toList();
-
-      return OcrPageResult(blocks: blocks);
-    } catch (e) {
-      // If bgra8888 fails on some Android devices, record limitation and return empty
-      return const OcrPageResult(blocks: []);
+      final file = await File('${dir.path}/page.png').writeAsBytes(png);
+      final text = await recognizer.processImage(InputImage.fromFilePath(file.path));
+      return OcrPageResult(blocks: [
+        for (final block in text.blocks)
+          for (final b in block.lines)
+            OcrTextBlock(text: b.text, left: b.boundingBox.left, top: b.boundingBox.top,
+              right: b.boundingBox.right, bottom: b.boundingBox.bottom),
+      ]);
+    } finally {
+      await dir.delete(recursive: true);
     }
   }
 

@@ -43,7 +43,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
     try {
       final result = await ref
           .read(filePickerProvider)
-          .pickFiles(type: FileType.custom, allowedExtensions: ['pdf']);
+          .pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'epub']);
 
       if (result.isEmpty) {
         setState(() {
@@ -86,7 +86,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
               } else if (updatedBook.processingStatus == 'failed') {
                 setState(() {
                   _state = ImportState.error;
-                  _errorMessage = 'Processing failed.';
+                  _errorMessage = updatedBook.processingError ?? 'Processing failed.';
                 });
                 _bookSubscription?.cancel();
               } else {
@@ -99,7 +99,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           });
 
       // 2. Trigger Extraction Pipeline
-      await ref.read(extractionPipelineProvider).processBook(bookId);
+      await ref.read(extractionPipelineProvider).processBook(bookId, askPassword: _askPassword);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -108,6 +108,22 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         });
       }
     }
+  }
+
+  Future<String?> _askPassword() async {
+    if (!mounted) return null;
+    var value = '';
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('PDF password'),
+        content: TextField(obscureText: true, autofocus: true, onChanged: (v) => value = v),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, value), child: const Text('Open')),
+        ],
+      ),
+    );
   }
 
   void _openDocument() {

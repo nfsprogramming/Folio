@@ -9,8 +9,11 @@ class PdfrxExtractionAdapter implements PdfExtractionAdapter {
   PdfDocument? _document;
 
   @override
+  Future<String?> Function()? askPassword;
+
+  @override
   Future<void> openDocument(File file) async {
-    _document = await PdfDocument.openFile(file.path);
+    _document = await PdfDocument.openFile(file.path, passwordProvider: askPassword);
   }
 
   @override
@@ -37,22 +40,15 @@ class PdfrxExtractionAdapter implements PdfExtractionAdapter {
     if (pdfText.fragments.isNotEmpty) {
       for (final fragment in pdfText.fragments) {
         if (fragment.text.trim().isEmpty) continue;
-        spans.add(
-          PdfTextSpan(
-            text: fragment.text,
-            left: fragment.bounds.left,
-            top: fragment.bounds.top,
-            right: fragment.bounds.right,
-            bottom: fragment.bounds.bottom,
-          ),
-        );
+        final r = fragment.bounds.toRect(page: page); // top-left origin, rotation applied
+        spans.add(PdfTextSpan(text: fragment.text, left: r.left, top: r.top, right: r.right, bottom: r.bottom));
       }
     }
     return spans;
   }
 
   @override
-  Future<Uint8List?> renderPageToImage(
+  Future<({Uint8List pixels, int width, int height})?> renderPageToImage(
     int pageNumber, {
     required double scale,
   }) async {
@@ -62,7 +58,10 @@ class PdfrxExtractionAdapter implements PdfExtractionAdapter {
       fullWidth: page.width * scale,
       fullHeight: page.height * scale,
     );
-    return image?.pixels;
+    if (image == null) return null;
+    final result = (pixels: Uint8List.fromList(image.pixels), width: image.width, height: image.height);
+    image.dispose();
+    return result;
   }
 
   @override

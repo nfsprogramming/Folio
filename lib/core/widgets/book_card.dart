@@ -39,7 +39,7 @@ class _BookCardState extends ConsumerState<BookCard> {
 
     // Status visualization
     final isProcessing = widget.book.processingStatus == 'processing';
-    final isError = widget.book.processingStatus == 'error';
+    final isError = widget.book.processingStatus == 'failed';
     final progress = widget.book.readingProgress.clamp(0.0, 1.0);
 
     final isDark = theme.brightness == Brightness.dark;
@@ -208,6 +208,7 @@ class _BookCardState extends ConsumerState<BookCard> {
       fit: StackFit.expand,
       children: [
         BookCoverWidget(
+          bookId: widget.book.id,
           title: widget.book.title,
           author: widget.book.originalFileName,
           showShadow: false,
