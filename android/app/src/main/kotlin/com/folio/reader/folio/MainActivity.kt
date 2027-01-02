@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -49,6 +50,27 @@ class MainActivity : FlutterActivity() {
                     "pinWidget" -> result.success(pinWidget(call.argument<String>("size")))
                     "volumeKeys" -> {
                         turnWithVolume = call.argument<Boolean>("on") ?: false
+                        result.success(null)
+                    }
+                    "keepScreenOn" -> {
+                        if (call.argument<Boolean>("on") == true) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                        result.success(null)
+                    }
+                    "brightness" -> {
+                        val settings = window.attributes
+                        settings.screenBrightness = (call.argument<Double>("value") ?: -1.0).toFloat()
+                        window.attributes = settings
+                        result.success(null)
+                    }
+                    "shareText" -> {
+                        val send = Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, call.argument<String>("text") ?: "")
+                        startActivity(Intent.createChooser(send, null))
                         result.success(null)
                     }
                     "speak" -> {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/dictionary/dictionary.dart';
+import '../../../core/platform/folio_native.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/theme/folio_ui.dart';
 import '../domain/highlights.dart';
@@ -152,6 +153,7 @@ class _PassageSheetState extends State<_PassageSheet> {
 Future<void> showNotesList(
   BuildContext context, {
   required List<Highlight> all,
+  required String bookTitle,
   required ValueChanged<Highlight> onOpen,
   required ValueChanged<Highlight> onDelete,
 }) {
@@ -169,7 +171,18 @@ Future<void> showNotesList(
             shrinkWrap: true,
             padding: const EdgeInsets.all(FolioUi.margin),
             children: [
-              Text('Highlights and notes', style: FolioUi.heading(context)),
+              Row(children: [
+                Expanded(child: Text('Highlights and notes', style: FolioUi.heading(context))),
+                if (shown.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Share',
+                    icon: const Icon(Icons.share_rounded),
+                    onPressed: () => FolioNative.shareText([
+                      'My highlights from $bookTitle',
+                      for (final h in shown) '“${h.text}”${h.note.isEmpty ? '' : '\nNote: ${h.note}'}',
+                    ].join('\n\n')),
+                  ),
+              ]),
               if (shown.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 24),

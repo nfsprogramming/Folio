@@ -28,6 +28,7 @@ import 'reading_style.dart';
 import '../domain/reflow/tidy.dart';
 import '../domain/highlights.dart';
 import 'notes_sheets.dart';
+import '../../../core/reader_comfort.dart';
 import '../../../core/stats/reading_stats.dart';
 import '../../../core/platform/folio_native.dart';
 import 'reflow_view.dart';
@@ -99,6 +100,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   bool _speaking = false;
   double _rate = 1.0;
   int _speech = 0;
+  Timer? _sleep;
+  int _sleepMinutes = 0;
 
   // Search State
   bool _isSearching = false;
@@ -123,15 +126,38 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       }
     });
     _loadHighlights();
-    // The volume keys turn pages for as long as the book is open.
-    FolioNative.volumeKeys((forward) {
-      if (!mounted) return;
-      if (ref.read(bookByIdProvider(widget.bookId)).value?.preferredReadingMode == 'original') {
-        forward ? _pdfPageFlipController.next() : _pdfPageFlipController.previous();
-      } else {
-        _reflow.turn(forward: forward);
-      }
-    });
+    ref.listenManual(comfortProvider, (_, _) => _applyComfort());
+    _applyComfort();
+  }
+
+  /// Volume keys, screen and brightness, as chosen for reading.
+  void _applyComfort() {
+    final comfort = ref.read(comfortProvider);
+    FolioNative.keepScreenOn(comfort.keepScreenOn);
+    FolioNative.brightness(comfort.brightness);
+    _applyVolumeKeys();
+  }
+
+  void _applyVolumeKeys() {
+    // While a page is read aloud the keys set the voice's volume.
+    final turn = ref.read(comfortProvider).volumeTurns && !_speaking;
+    FolioNative.volumeKeys(turn ? _turnWithKey : null);
+  }
+
+  void _turnWithKey(bool forward) {
+    if (!mounted) return;
+    if (ref.read(bookByIdProvider(widget.bookId)).value?.preferredReadingMode == 'original') {
+      forward ? _pdfPageFlipController.next() : _pdfPageFlipController.previous();
+    } else {
+      _reflow.turn(forward: forward);
+    }
+  }
+
+  void _cycleSleep() {
+    const choices = [0, 15, 30, 60];
+    setState(() => _sleepMinutes = choices[(choices.indexOf(_sleepMinutes) + 1) % choices.length]);
+    _sleep?.cancel();
+    if (_sleepMinutes > 0) _sleep = Timer(Duration(minutes: _sleepMinutes), _stopReading);
   }
 
   Future<void> _loadHighlights() async {
@@ -186,6 +212,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void _showHighlights() => showNotesList(
         context,
         all: _highlights,
+        bookTitle: ref.read(bookByIdProvider(widget.bookId)).value?.title ?? '',
         onOpen: (h) {
           final node = _reflow.nodes.indexWhere((n) => n.id == h.nodeId);
           if (node < 0) return;
@@ -216,6 +243,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _speaking = true;
       _showToolbar = false;
     });
+    _applyVolumeKeys();
     await _readPage(from);
   }
 
@@ -248,7 +276,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     _speech++;
     if (!_speaking) return;
     FolioNative.stopSpeaking();
-    if (mounted) setState(() => _speaking = false);
+    _sleep?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _speaking = false;
+      _sleepMinutes = 0;
+    });
+    _applyVolumeKeys();
   }
 
   Widget _speechBar() => Container(
@@ -267,12 +301,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 setState(() => _rate = _rate >= 1.5 ? 0.75 : _rate + 0.25);
                 _readPage();
               },
-              child: Text('Speed ${_rate}x'),
+              child: Text('${_rate}x'),
             ),
             TextButton.icon(
+              onPressed: _cycleSleep,
+              icon: const Icon(Icons.bedtime_outlined, size: 18),
+              label: Text(_sleepMinutes == 0 ? 'Timer' : '$_sleepMinutes min'),
+            ),
+            IconButton(
+              tooltip: 'Stop',
               onPressed: _stopReading,
               icon: const Icon(Icons.stop_rounded),
-              label: const Text('Stop'),
             ),
           ]),
         ),
@@ -398,6 +437,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void dispose() {
     FolioNative.volumeKeys(null);
     _clock?.cancel();
+    _sleep?.cancel();
+    FolioNative.keepScreenOn(false);
+    FolioNative.brightness(-1);
     if (_speaking) FolioNative.stopSpeaking();
     // Leaving quickly must not lose the last page turned.
     if (_reflowSaveTimer?.isActive ?? false) {
@@ -1397,6 +1439,12 @@ const SizedBox(height: 16),
                 padding: const EdgeInsets.all(FolioUi.margin),
                 decoration: FolioUi.card(context),
                 child: const ReadingStylePanel(),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: FolioUi.margin, vertical: 8),
+                decoration: FolioUi.card(context),
+                child: const ComfortControls(),
               ),
             ],
           ),

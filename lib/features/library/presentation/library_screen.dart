@@ -10,6 +10,7 @@ import '../../../core/theme/folio_theme.dart';
 import '../../../core/theme/folio_ui.dart';
 import '../../../core/widgets/book_cover.dart';
 import '../domain/book_repository.dart';
+import 'collections_ui.dart';
 
 enum LibraryFilter { all, reading, finished, unread }
 
@@ -25,13 +26,15 @@ class LibraryScreen extends ConsumerStatefulWidget {
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   LibraryFilter _currentFilter = LibraryFilter.all;
   ViewLayout _viewLayout = ViewLayout.grid;
+  String? _collection;
 
   void _importDocument() {
     context.push('/import');
   }
 
   List<BookEntity> _filterBooks(List<BookEntity> books) {
-    var list = books;
+    final members = ref.watch(collectionsProvider)[_collection];
+    var list = members == null ? books : books.where((b) => members.contains(b.id)).toList();
 
     // Filter status
     switch (_currentFilter) {
@@ -136,6 +139,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 ),
               ),
+
+              if (allBooks.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: CollectionChips(
+                    selected: _collection,
+                    onSelected: (name) => setState(() => _collection = name),
+                  ),
+                ),
 
               // Search Bar & Grid/List View Toggle
               SliverToBoxAdapter(
@@ -312,7 +323,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         ),
                     delegate: SliverChildBuilderDelegate((context, index) {
                       final book = books[index];
-                      return _buildGridBookCard(book, inkColor, mutedColor);
+                      return GestureDetector(
+                        onLongPress: () => showBookCollections(context, book.id, book.title),
+                        child: _buildGridBookCard(book, inkColor, mutedColor),
+                      );
                     }, childCount: books.length),
                   ),
                 )
@@ -325,12 +339,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate((context, index) {
                       final book = books[index];
-                      return _buildListBookRow(
-                        book,
-                        inkColor,
-                        mutedColor,
-                        panelColor,
-                        lineColor,
+                      return GestureDetector(
+                        onLongPress: () => showBookCollections(context, book.id, book.title),
+                        child: _buildListBookRow(book, inkColor, mutedColor, panelColor, lineColor),
                       );
                     }, childCount: books.length),
                   ),

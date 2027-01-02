@@ -60,6 +60,13 @@ class FolioNative {
     _call<void>('volumeKeys', {'on': turn != null});
   }
 
+  static Future<void> keepScreenOn(bool on) => _call<void>('keepScreenOn', {'on': on});
+
+  /// 0 to 1 for this app's screen, or -1 to follow the phone.
+  static Future<void> brightness(double value) => _call<void>('brightness', {'value': value});
+
+  static Future<void> shareText(String text) => _call<void>('shareText', {'text': text});
+
   /// Calls [open] for a book tapped in the widget or a notification.
   static void listen(void Function(String bookId) open) {
     _channel.setMethodCallHandler((call) async {

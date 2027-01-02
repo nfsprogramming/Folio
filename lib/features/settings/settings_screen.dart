@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/stats/reading_stats.dart';
 import 'backup_card.dart';
+import '../../core/reader_comfort.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
@@ -142,6 +143,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 padding: const EdgeInsets.all(18),
                 decoration: FolioUi.card(context),
                 child: const ReadingStylePanel(),
+              ),
+            ),
+          ),
+
+          _buildSectionHeader('WHILE READING', mutedColor),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                decoration: FolioUi.card(context),
+                child: const ComfortControls(),
               ),
             ),
           ),

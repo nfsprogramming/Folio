@@ -13,6 +13,8 @@ import '../domain/book_repository.dart';
 import '../domain/document_model.dart';
 import '../domain/document_node.dart';
 import '../domain/highlights.dart';
+import '../domain/time_left.dart';
+import '../domain/reflow/tidy.dart';
 import 'notes_sheets.dart';
 import '../domain/reflow/reflow_paginator.dart';
 import 'reading_style.dart';
@@ -338,7 +340,14 @@ class _ReflowViewState extends ConsumerState<ReflowView> {
               height: _footer,
               child: Row(children: [
                 Text('Page ${index + 1} of ${c.pages.length}', textScaler: TextScaler.noScaling, style: small),
-                const Spacer(),
+                Expanded(
+                  child: Text(_timeLeft(index),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textScaler: TextScaler.noScaling,
+                      style: small),
+                ),
                 Text('${((index + 1) / c.pages.length * 100).floor()}%',
                     textScaler: TextScaler.noScaling, style: small),
               ]),
@@ -348,6 +357,21 @@ class _ReflowViewState extends ConsumerState<ReflowView> {
         ),
       ),
     );
+  }
+
+  /// "8 min left in chapter", counted from the top of page [index].
+  String _timeLeft(int index) {
+    final c = widget.controller;
+    if (c.pages[index].slices.isEmpty) return '';
+    final first = c.pages[index].slices.first;
+    final chapters = <int>{
+      for (var i = 0; i < c.nodes.length; i++)
+        if (c.nodes[i] case final HeadingNode h when h.level <= 1 || isChapterTitle(h.text)) i,
+    };
+    final paragraphs = [for (final n in c.nodes) textOf(n)];
+    final minutes = minutesLeft(paragraphs, chapters, first.node, first.start);
+    if (minutes == 0) return '';
+    return '${timeLeftLabel(minutes)} left${chapters.isEmpty ? '' : ' in chapter'}';
   }
 
   Widget _slice(PageSlice slice, bool first, ReaderThemeData theme, Size body) {
