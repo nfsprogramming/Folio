@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dart:async';
 
+import 'package:folio/core/widgets/liquid.dart';
 import 'package:folio/features/library/presentation/library_screen.dart';
 import 'package:folio/features/library/domain/book_repository.dart';
 import 'package:folio/core/database/app_database.dart';
@@ -101,7 +102,7 @@ void main() {
 
     await tester.pump();
 
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(BookLoader), findsOneWidget);
     controller.close();
 
     await tester.pumpWidget(const SizedBox.shrink());

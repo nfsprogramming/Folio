@@ -73,13 +73,15 @@ class BookmarksScreen extends ConsumerWidget {
                           book.copyWith(
                             preferredReadingMode: bookmark.readerMode,
                             originalPdfPage:
-                                int.tryParse(bookmark.locationId) ?? 1,
+                                int.tryParse(bookmark.locationId.replaceFirst('pdf_', '')) ?? 1,
                           ),
                         );
                       } else {
                         repo.updateBook(
                           book.copyWith(
                             preferredReadingMode: bookmark.readerMode,
+                            // So the bookmark wins over the last PDF page.
+                            originalPdfPage: 1,
                             reflowPositionNodeId: drift.Value(
                               bookmark.locationId,
                             ),

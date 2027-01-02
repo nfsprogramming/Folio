@@ -3,10 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/widgets/liquid.dart';
+import '../../../core/widgets/smooth.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/theme/folio_ui.dart';
 import '../../../core/widgets/book_cover.dart';
 import '../domain/book_repository.dart';
+import 'collections_ui.dart';
 
 enum LibraryFilter { all, reading, finished, unread }
 
@@ -20,29 +24,17 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
-  late final TextEditingController _searchController;
   LibraryFilter _currentFilter = LibraryFilter.all;
   ViewLayout _viewLayout = ViewLayout.grid;
-  String _searchQuery = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _searchController = TextEditingController();
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
+  String? _collection;
 
   void _importDocument() {
     context.push('/import');
   }
 
   List<BookEntity> _filterBooks(List<BookEntity> books) {
-    var list = books;
+    final members = ref.watch(collectionsProvider)[_collection];
+    var list = members == null ? books : books.where((b) => members.contains(b.id)).toList();
 
     // Filter status
     switch (_currentFilter) {
@@ -59,18 +51,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         break;
       case LibraryFilter.all:
         break;
-    }
-
-    // Search query
-    if (_searchQuery.trim().isNotEmpty) {
-      final q = _searchQuery.trim().toLowerCase();
-      list = list
-          .where(
-            (b) =>
-                b.title.toLowerCase().contains(q) ||
-                b.originalFileName.toLowerCase().contains(q),
-          )
-          .toList();
     }
 
     return list;
@@ -150,50 +130,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
               // Filter Tabs
               SliverToBoxAdapter(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      _buildTab(
-                        'All',
-                        LibraryFilter.all,
-                        isDark,
-                        panelColor,
-                        inkColor,
-                        mutedColor,
-                      ),
-                      _buildTab(
-                        'Reading',
-                        LibraryFilter.reading,
-                        isDark,
-                        panelColor,
-                        inkColor,
-                        mutedColor,
-                      ),
-                      _buildTab(
-                        'Finished',
-                        LibraryFilter.finished,
-                        isDark,
-                        panelColor,
-                        inkColor,
-                        mutedColor,
-                      ),
-                      _buildTab(
-                        'Unread',
-                        LibraryFilter.unread,
-                        isDark,
-                        panelColor,
-                        inkColor,
-                        mutedColor,
-                      ),
-                    ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: FolioUi.margin, vertical: 8),
+                  child: LiquidTabs(
+                    labels: const ['All', 'Reading', 'Finished', 'Unread'],
+                    index: _currentFilter.index,
+                    onChanged: (i) => setState(() => _currentFilter = LibraryFilter.values[i]),
                   ),
                 ),
               ),
+
+              if (allBooks.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: CollectionChips(
+                    selected: _collection,
+                    onSelected: (name) => setState(() => _collection = name),
+                  ),
+                ),
 
               // Search Bar & Grid/List View Toggle
               SliverToBoxAdapter(
@@ -205,60 +158,33 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Container(
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: panelColor,
-                            borderRadius: BorderRadius.circular(999),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.04),
-                                offset: const Offset(0, 2),
-                                blurRadius: 8,
-                              ),
-                            ],
-                          ),
-                          child: TextField(
-                            controller: _searchController,
-                            onChanged: (val) {
-                              setState(() {
-                                _searchQuery = val;
-                              });
-                            },
-                            style: GoogleFonts.plusJakartaSans(
-                              color: inkColor,
-                              fontSize: 14,
-                            ),
-                            decoration: InputDecoration(
-                              hintText: 'Search title, author or file...',
-                              hintStyle: GoogleFonts.plusJakartaSans(
-                                color: mutedColor,
-                                fontSize: 14,
-                              ),
-                              prefixIcon: Icon(
-                                Icons.search_rounded,
-                                color: mutedColor,
-                                size: 20,
-                              ),
-                              suffixIcon: _searchQuery.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(
-                                        Icons.close_rounded,
-                                        size: 18,
+                        // One search for everything: it opens the search
+                        // screen, which looks on this phone and online.
+                        child: Pressable(
+                          child: Material(
+                              color: panelColor,
+                              borderRadius: BorderRadius.circular(999),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: () => context.push('/discover'),
+                                child: SizedBox(
+                                  height: 46,
+                                  child: Row(children: [
+                                    const SizedBox(width: 16),
+                                    Icon(Icons.search_rounded, color: mutedColor, size: 20),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        'Search your books and free books',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.plusJakartaSans(color: mutedColor, fontSize: 14),
                                       ),
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        setState(() => _searchQuery = '');
-                                      },
-                                    )
-                                  : null,
-                              border: InputBorder.none,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 12,
+                                    ),
+                                  ]),
+                                ),
                               ),
                             ),
-                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -397,7 +323,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         ),
                     delegate: SliverChildBuilderDelegate((context, index) {
                       final book = books[index];
-                      return _buildGridBookCard(book, inkColor, mutedColor);
+                      return GestureDetector(
+                        onLongPress: () => showBookCollections(context, book.id, book.title),
+                        child: _buildGridBookCard(book, inkColor, mutedColor),
+                      );
                     }, childCount: books.length),
                   ),
                 )
@@ -410,62 +339,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate((context, index) {
                       final book = books[index];
-                      return _buildListBookRow(
-                        book,
-                        inkColor,
-                        mutedColor,
-                        panelColor,
-                        lineColor,
+                      return GestureDetector(
+                        onLongPress: () => showBookCollections(context, book.id, book.title),
+                        child: _buildListBookRow(book, inkColor, mutedColor, panelColor, lineColor),
                       );
                     }, childCount: books.length),
                   ),
                 ),
 
-              const SliverToBoxAdapter(child: SizedBox(height: 96)),
+              const SliverToBoxAdapter(child: SizedBox(height: FolioUi.bottomSpace)),
             ],
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(child: BookLoader()),
         error: (err, stack) => Center(child: Text('Error: $err')),
-      ),
-    );
-  }
-
-  Widget _buildTab(
-    String label,
-    LibraryFilter filter,
-    bool isDark,
-    Color panelColor,
-    Color inkColor,
-    Color mutedColor,
-  ) {
-    final isSelected = _currentFilter == filter;
-
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: InkWell(
-        onTap: () => setState(() => _currentFilter = filter),
-        borderRadius: BorderRadius.circular(999),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? (isDark ? FolioTheme.lightPanel : FolioTheme.lightInk)
-                : panelColor,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            label,
-            style: GoogleFonts.plusJakartaSans(
-              color: isSelected
-                  ? (isDark ? FolioTheme.lightInk : FolioTheme.lightPanel)
-                  : mutedColor,
-              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-              fontSize: 14,
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -480,6 +367,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           child: Stack(
             children: [
               BookCoverWidget(
+                bookId: book.id,
                 title: book.title,
                 author: book.originalFileName,
                 showDetails: false,
@@ -501,7 +389,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
         ),
         Text(
-          book.originalFileName,
+          authorLabel(book.originalFileName),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: GoogleFonts.plusJakartaSans(color: mutedColor, fontSize: 12),
@@ -543,6 +431,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       child: Row(
         children: [
           BookCoverWidget(
+            bookId: book.id,
             title: book.title,
             author: book.originalFileName,
             width: 54,
@@ -569,7 +458,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    book.originalFileName,
+                    authorLabel(book.originalFileName),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.plusJakartaSans(
@@ -615,34 +504,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Widget _buildHeartButton(BookEntity book) {
-    return GestureDetector(
-      onTap: () {
-        ref
-            .read(bookRepositoryProvider)
-            .toggleFavorite(book.id, !book.isFavorite);
-      },
-      child: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.88),
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.1),
-              blurRadius: 4,
-            ),
-          ],
-        ),
-        child: Icon(
-          book.isFavorite
-              ? Icons.favorite_rounded
-              : Icons.favorite_border_rounded,
-          size: 18,
-          color: book.isFavorite ? FolioTheme.coral : const Color(0xFF2B2A28),
-        ),
-      ),
-    );
-  }
+  Widget _buildHeartButton(BookEntity book) => HeartButton(
+        on: book.isFavorite,
+        onTap: () => ref.read(bookRepositoryProvider).toggleFavorite(book.id, !book.isFavorite),
+      );
 }

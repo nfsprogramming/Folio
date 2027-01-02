@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:folio/features/discover/discover_screen.dart';
 import 'package:go_router/go_router.dart';
+import 'package:folio/core/theme/folio_ui.dart';
 import 'package:folio/core/widgets/scaffold_with_nav_bar.dart';
 import 'package:folio/features/home/home_screen.dart';
 import 'package:folio/features/library/presentation/library_screen.dart';
@@ -27,6 +29,28 @@ final _sectionNavigatorKeyFavorites = GlobalKey<NavigatorState>(
 final _sectionNavigatorKeySettings = GlobalKey<NavigatorState>(
   debugLabel: 'sectionSettings',
 );
+
+/// The one way screens arrive: fade in while sliding a short way, and the
+/// screen underneath settles back slightly.
+CustomTransitionPage<void> _smooth(GoRouterState state, Widget child, {Offset from = const Offset(0.08, 0)}) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: FolioUi.medium,
+    reverseTransitionDuration: FolioUi.fast,
+    transitionsBuilder: (context, animation, secondary, child) {
+      final enter = CurvedAnimation(parent: animation, curve: FolioUi.curve, reverseCurve: Curves.easeInCubic);
+      final under = CurvedAnimation(parent: secondary, curve: FolioUi.curve);
+      return ScaleTransition(
+        scale: Tween(begin: 1.0, end: 0.97).animate(under),
+        child: FadeTransition(
+          opacity: enter,
+          child: SlideTransition(position: Tween(begin: from, end: Offset.zero).animate(enter), child: child),
+        ),
+      );
+    },
+  );
+}
 
 final goRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
@@ -80,56 +104,15 @@ final goRouter = GoRouter(
     ),
     GoRoute(
       path: '/bookmarks',
-      builder: (context, state) => const BookmarksScreen(),
+      pageBuilder: (context, state) => _smooth(state, const BookmarksScreen()),
     ),
     GoRoute(
       path: '/licenses',
-      pageBuilder: (context, state) {
-        return CustomTransitionPage(
-          key: state.pageKey,
-          child: const PremiumLicenseScreen(),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return SlideTransition(
-              position:
-                  Tween<Offset>(
-                    begin: const Offset(1, 0),
-                    end: Offset.zero,
-                  ).animate(
-                    CurvedAnimation(
-                      parent: animation,
-                      curve: Curves.easeOutCubic,
-                    ),
-                  ),
-              child: child,
-            );
-          },
-        );
-      },
+      pageBuilder: (context, state) => _smooth(state, const PremiumLicenseScreen()),
     ),
     GoRoute(
       path: '/licenses/detail',
-      pageBuilder: (context, state) {
-        final package = state.extra as PackageLicenseData;
-        return CustomTransitionPage(
-          key: state.pageKey,
-          child: LicenseDetailScreen(package: package),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return SlideTransition(
-              position:
-                  Tween<Offset>(
-                    begin: const Offset(1, 0),
-                    end: Offset.zero,
-                  ).animate(
-                    CurvedAnimation(
-                      parent: animation,
-                      curve: Curves.easeOutCubic,
-                    ),
-                  ),
-              child: child,
-            );
-          },
-        );
-      },
+      pageBuilder: (context, state) => _smooth(state, LicenseDetailScreen(package: state.extra as PackageLicenseData)),
     ),
     GoRoute(
       path: '/reader/:id',
@@ -155,53 +138,15 @@ final goRouter = GoRouter(
     ),
     GoRoute(
       path: '/document/:id',
-      pageBuilder: (context, state) {
-        final bookId = state.pathParameters['id']!;
-        return CustomTransitionPage(
-          key: state.pageKey,
-          child: DocumentDetailsScreen(bookId: bookId),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return SlideTransition(
-              position:
-                  Tween<Offset>(
-                    begin: const Offset(1, 0),
-                    end: Offset.zero,
-                  ).animate(
-                    CurvedAnimation(
-                      parent: animation,
-                      curve: Curves.easeOutCubic,
-                    ),
-                  ),
-              child: child,
-            );
-          },
-        );
-      },
+      pageBuilder: (context, state) => _smooth(state, DocumentDetailsScreen(bookId: state.pathParameters['id']!)),
     ),
-
+    GoRoute(
+      path: '/discover',
+      pageBuilder: (context, state) => _smooth(state, const DiscoverScreen()),
+    ),
     GoRoute(
       path: '/import',
-      pageBuilder: (context, state) {
-        return CustomTransitionPage(
-          key: state.pageKey,
-          child: const ImportScreen(),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return SlideTransition(
-              position:
-                  Tween<Offset>(
-                    begin: const Offset(0, 1),
-                    end: Offset.zero,
-                  ).animate(
-                    CurvedAnimation(
-                      parent: animation,
-                      curve: Curves.easeOutCubic,
-                    ),
-                  ),
-              child: FadeTransition(opacity: animation, child: child),
-            );
-          },
-        );
-      },
+      pageBuilder: (context, state) => _smooth(state, const ImportScreen(), from: const Offset(0, 0.14)),
     ),
   ],
 );

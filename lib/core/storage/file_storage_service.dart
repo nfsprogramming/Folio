@@ -46,6 +46,13 @@ class FileStorageService {
     }
   }
 
+  Future<void> saveDerivedImage(String bookId, String name, List<int> bytes) async {
+    final baseDir = await _folioDir;
+    final file = File(p.join(baseDir.path, 'derived', bookId, name));
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes(bytes);
+  }
+
   Future<String> saveDerivedDocument(String bookId, String jsonContent) async {
     final baseDir = await _folioDir;
     final derivedDir = Directory(p.join(baseDir.path, 'derived', bookId));

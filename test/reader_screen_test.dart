@@ -29,7 +29,7 @@ void main() {
       ProviderScope(
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
-          bookByIdProvider('test-1').overrideWith((ref) => Future.value(book)),
+          bookByIdProvider('test-1').overrideWith((ref) => Stream.value(book)),
           documentModelProvider('test-1')
               .overrideWith((ref) => Future.value(null)),
         ],

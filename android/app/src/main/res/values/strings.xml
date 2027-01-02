@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label">Folio: continue reading</string>
+    <string name="widget_small_label">Folio: progress</string>
+    <string name="widget_large_label">Folio: my book</string>
+    <string name="widget_description">Your book with its cover and progress.</string>
+    <string name="widget_small_description">How far you are, at a glance.</string>
+    <string name="widget_large_description">A large card with a resume button.</string>
+    <string name="widget_empty_title">Start reading</string>
+    <string name="widget_empty_text">Open Folio and pick a book.</string>
+    <string name="widget_continue">CONTINUE READING</string>
+    <string name="resume_reading">Resume reading</string>
+    <string name="open_folio">Open Folio</string>
+    <string name="remind_later">Remind in 1h</string>
+</resources>

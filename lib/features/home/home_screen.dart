@@ -1,17 +1,22 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/database/app_database.dart';
+import '../../core/profile/profile.dart';
+import '../../core/stats/reading_stats.dart';
+import '../../core/storage/book_covers.dart';
 import '../../core/theme/folio_theme.dart';
+import '../../core/theme/folio_ui.dart';
 import '../../core/widgets/book_cover.dart';
+import '../../core/widgets/liquid.dart';
+import '../../core/widgets/smooth.dart';
+import '../discover/catalog_ranking.dart';
 import '../library/domain/book_repository.dart';
-import '../settings/widgets_and_notifications_screen.dart';
-
-enum HomeFilter { forYou, reading, popular, newArrivals }
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -21,998 +26,392 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  late final PageController _pageController;
-  int _currentHeroIndex = 0;
-  Timer? _autoPlayTimer;
-  HomeFilter _currentFilter = HomeFilter.forYou;
+  final _pages = PageController();
+  final _scroll = ScrollController();
+  final _pastHero = ValueNotifier(false);
+  Timer? _auto;
+  int _count = 0;
+  int _page = 0;
 
   @override
   void initState() {
     super.initState();
-    _pageController = PageController();
-    _startAutoPlay();
+    _scroll.addListener(() => _pastHero.value = _scroll.offset > _heroHeight - MediaQuery.paddingOf(context).top - 40);
+    _play();
   }
 
-  void _startAutoPlay() {
-    _autoPlayTimer?.cancel();
-    _autoPlayTimer = Timer.periodic(const Duration(milliseconds: 4500), (
-      timer,
-    ) {
-      if (!mounted) return;
-      final nextIndex = (_currentHeroIndex + 1) % 3;
-      _pageController.animateToPage(
-        nextIndex,
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeOutCubic,
-      );
+  void _play() {
+    _auto?.cancel();
+    _auto = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || _count < 2 || !_pages.hasClients) return;
+      _pages.animateToPage((_page + 1) % _count,
+          duration: const Duration(milliseconds: 700), curve: Curves.easeInOutCubic);
     });
-  }
-
-  void _pauseAutoPlay() {
-    _autoPlayTimer?.cancel();
   }
 
   @override
   void dispose() {
-    _autoPlayTimer?.cancel();
-    _pageController.dispose();
+    _auto?.cancel();
+    _pages.dispose();
+    _scroll.dispose();
+    _pastHero.dispose();
     super.dispose();
   }
 
-  void _importDocument(BuildContext context) {
-    context.push('/import');
+  double get _heroHeight => (MediaQuery.sizeOf(context).height * 0.66).clamp(440.0, 600.0);
+
+  /// Most recently used first, and never the same title twice.
+  static List<BookEntity> _distinct(List<BookEntity> books) {
+    final sorted = List.of(books)
+      ..sort((a, b) => (b.lastOpenedAt ?? b.importedAt).compareTo(a.lastOpenedAt ?? a.importedAt));
+    final seen = <String>{};
+    return [
+      for (final b in sorted)
+        if (seen.add(titleKey(b.title))) b
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final inkColor = isDark ? FolioTheme.darkInk : FolioTheme.lightInk;
-    final mutedColor = isDark ? FolioTheme.darkMuted : FolioTheme.lightMuted;
-    final panelColor = isDark ? FolioTheme.darkPanel : FolioTheme.lightPanel;
-    final lineColor = isDark ? FolioTheme.darkLine : FolioTheme.lightLine;
-
     final booksAsync = ref.watch(allBooksProvider);
-
     return Scaffold(
-      backgroundColor: isDark ? FolioTheme.darkBg : FolioTheme.lightBg,
+      backgroundColor: FolioUi.bg(context),
       body: booksAsync.when(
+        loading: () => const Center(child: BookLoader()),
+        error: (e, _) => Center(child: Text('Error: $e')),
         data: (books) {
-          final sortedBooks = List.of(books)
-            ..sort((a, b) {
-              final aDate = a.lastOpenedAt ?? a.updatedAt;
-              final bDate = b.lastOpenedAt ?? b.updatedAt;
-              return bDate.compareTo(aDate);
-            });
-
-          final readingBooks = books
-              .where((b) => b.readingProgress > 0 && b.readingProgress < 1.0)
-              .toList();
-          final newBooks = List.of(books)
+          final all = _distinct(books);
+          final hero = all.take(3).toList();
+          final rest = all.skip(3).toList();
+          final started = rest.where((b) => b.readingProgress > 0 && b.readingProgress < 1).toList();
+          final added = rest.where((b) => !started.contains(b)).toList()
             ..sort((a, b) => b.importedAt.compareTo(a.importedAt));
+          _count = hero.length;
+          if (_page >= _count) _page = 0;
 
-          final continueBook = sortedBooks.isNotEmpty
-              ? sortedBooks.first
-              : null;
-
-          return CustomScrollView(
-            slivers: [
-              // Top App Bar
-              SliverToBoxAdapter(
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.only(
-                      left: 18,
-                      right: 18,
-                      top: 12,
-                      bottom: 8,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // Folio Logo
-                        Row(
-                          children: [
-                            Container(
-                              width: 32,
-                              height: 32,
-                              decoration: const BoxDecoration(
-                                color: FolioTheme.coral,
-                                shape: BoxShape.circle,
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'F',
-                                style: GoogleFonts.literata(
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  fontStyle: FontStyle.italic,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 9),
-                            Text(
-                              'Folio',
-                              style: GoogleFonts.literata(
-                                color: inkColor,
-                                fontSize: 24,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.5,
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        // Search & Profile Avatar
-                        Row(
-                          children: [
-                            IconButton(
-                              onPressed: () => context.go('/library'),
-                              tooltip: 'Search library',
-                              style: IconButton.styleFrom(
-                                backgroundColor: panelColor,
-                                padding: const EdgeInsets.all(10),
-                                shape: const CircleBorder(),
-                                elevation: 1,
-                                shadowColor: Colors.black12,
-                              ),
-                              icon: Icon(
-                                Icons.search_rounded,
-                                color: inkColor,
-                                size: 21,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton(
-                              onPressed: () =>
-                                  WidgetsAndNotificationsScreen.show(context),
-                              tooltip: 'Widgets & Lock Screen Studio',
-                              style: IconButton.styleFrom(
-                                backgroundColor: panelColor,
-                                padding: const EdgeInsets.all(10),
-                                shape: const CircleBorder(),
-                                elevation: 1,
-                                shadowColor: Colors.black12,
-                              ),
-                              icon: const Icon(
-                                Icons.widgets_outlined,
-                                color: FolioTheme.coral,
-                                size: 20,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: const BoxDecoration(
-                                color: FolioTheme.navy,
-                                shape: BoxShape.circle,
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'GR',
-                                style: GoogleFonts.plusJakartaSans(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+          final list = ListView(
+            controller: _scroll,
+            // No bounce: the hero stays against the top edge, under the status bar.
+            physics: const ClampingScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: FolioUi.bottomSpace),
+            children: [
+              _hero(context, hero),
+              if (hero.isNotEmpty)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(FolioUi.margin, 20, FolioUi.margin, 0),
+                  child: GoalCard(),
                 ),
-              ),
-
-              // Filter Tabs
-              SliverToBoxAdapter(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      _buildFilterTab(
-                        'For you',
-                        HomeFilter.forYou,
-                        isDark,
-                        panelColor,
-                        inkColor,
-                        mutedColor,
-                      ),
-                      _buildFilterTab(
-                        'Reading',
-                        HomeFilter.reading,
-                        isDark,
-                        panelColor,
-                        inkColor,
-                        mutedColor,
-                      ),
-                      _buildFilterTab(
-                        'Popular',
-                        HomeFilter.popular,
-                        isDark,
-                        panelColor,
-                        inkColor,
-                        mutedColor,
-                      ),
-                      _buildFilterTab(
-                        'New',
-                        HomeFilter.newArrivals,
-                        isDark,
-                        panelColor,
-                        inkColor,
-                        mutedColor,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Hero Featured Carousel
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        height: 236,
-                        child: Listener(
-                          onPointerDown: (_) => _pauseAutoPlay(),
-                          onPointerUp: (_) => _startAutoPlay(),
-                          child: PageView(
-                            controller: _pageController,
-                            onPageChanged: (idx) {
-                              setState(() => _currentHeroIndex = idx);
-                            },
-                            children: [
-                              _buildHeroSlideContinue(continueBook),
-                              _buildHeroSlideNewWeek(books),
-                              _buildHeroSlideImport(),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: List.generate(3, (i) {
-                          final isActive = _currentHeroIndex == i;
-                          return AnimatedContainer(
-                            duration: const Duration(milliseconds: 280),
-                            curve: Curves.easeOutCubic,
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            width: isActive ? 22 : 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: isActive ? FolioTheme.coral : lineColor,
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          );
-                        }),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Tab Content
-              if (_currentFilter == HomeFilter.forYou) ...[
-                // Continue reading rail
-                if (readingBooks.isNotEmpty || sortedBooks.isNotEmpty)
-                  _buildBookRailSection(
-                    title: 'Continue reading',
-                    books: readingBooks.isNotEmpty
-                        ? readingBooks
-                        : sortedBooks.take(5).toList(),
-                    seeAllAction: () => context.go('/library'),
-                  ),
-
-                // Trending / Recently opened
-                if (sortedBooks.isNotEmpty)
-                  _buildBookRailSection(
-                    title: 'Trending now',
-                    books: sortedBooks,
-                    seeAllAction: () =>
-                        setState(() => _currentFilter = HomeFilter.popular),
-                  ),
-
-                // New arrivals
-                if (newBooks.isNotEmpty)
-                  _buildBookRailSection(
-                    title: 'New arrivals',
-                    books: newBooks,
-                    seeAllAction: () =>
-                        setState(() => _currentFilter = HomeFilter.newArrivals),
-                  ),
-
-                if (books.isEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.all(40),
-                      child: Center(
-                        child: Column(
-                          children: [
-                            const Icon(
-                              Icons.auto_stories_outlined,
-                              size: 48,
-                              color: FolioTheme.coral,
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Your reading space',
-                              style: GoogleFonts.literata(
-                                color: inkColor,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Import a PDF to build your custom library.',
-                              style: GoogleFonts.plusJakartaSans(
-                                color: mutedColor,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ] else ...[
-                _buildFilteredGridView(books, inkColor, mutedColor),
-              ],
-
-              const SliverToBoxAdapter(child: SizedBox(height: 96)),
+              if (started.isNotEmpty) _shelf(context, 'Jump back in', started),
+              if (added.isNotEmpty) _shelf(context, 'Recently added', added),
+              if (rest.isEmpty) _findMore(context),
             ],
           );
-        },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(child: Text('Error: $err')),
-      ),
-    );
-  }
-
-  Widget _buildFilterTab(
-    String label,
-    HomeFilter filter,
-    bool isDark,
-    Color panelColor,
-    Color inkColor,
-    Color mutedColor,
-  ) {
-    final isSelected = _currentFilter == filter;
-
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: InkWell(
-        onTap: () => setState(() => _currentFilter = filter),
-        borderRadius: BorderRadius.circular(999),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? (isDark ? FolioTheme.lightPanel : FolioTheme.lightInk)
-                : panelColor,
-            borderRadius: BorderRadius.circular(999),
-            boxShadow: isSelected
-                ? null
-                : [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      offset: const Offset(0, 1),
-                      blurRadius: 3,
-                    ),
-                  ],
-          ),
-          child: Text(
-            label,
-            style: GoogleFonts.plusJakartaSans(
-              color: isSelected
-                  ? (isDark ? FolioTheme.lightInk : FolioTheme.lightPanel)
-                  : mutedColor,
-              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-              fontSize: 14,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeroSlideContinue(BookEntity? book) {
-    final title = book?.title ?? 'Start your journey';
-    final author = book?.originalFileName ?? 'Import a book';
-    final pct = book != null ? (book.readingProgress * 100).round() : 0;
-    final page = book?.originalPdfPage ?? 1;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: const LinearGradient(
-          colors: [Color(0xFFB65A3C), Color(0xFFE0735C)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFB65A3C).withValues(alpha: 0.35),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Continue reading',
-                    style: GoogleFonts.plusJakartaSans(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.literata(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      height: 1.15,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '$pct% complete · page $page',
-                    style: GoogleFonts.plusJakartaSans(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  ElevatedButton(
-                    onPressed: book != null
-                        ? () => context.push('/reader/${book.id}')
-                        : () => _importDocument(context),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF2B2A28),
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 8,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    child: Text(
-                      book != null ? 'Resume' : 'Add First PDF',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Transform.rotate(
-            angle: 0.08,
-            child: BookCoverWidget(
-              title: title,
-              author: author,
-              width: 95,
-              height: 142,
-              onTap: book != null
-                  ? () => context.push('/reader/${book.id}')
-                  : null,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeroSlideNewWeek(List<BookEntity> books) {
-    final book1 = books.length > 1
-        ? books[1]
-        : (books.isNotEmpty ? books.first : null);
-    final book0 = books.isNotEmpty ? books.first : null;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF2F3E5C), Color(0xFF4F6A93)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2F3E5C).withValues(alpha: 0.35),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'New this week',
-                    style: GoogleFonts.plusJakartaSans(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Slow reads for long days',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.literata(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      height: 1.15,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Calm, curious picks to start tonight.',
-                    style: GoogleFonts.plusJakartaSans(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  ElevatedButton(
-                    onPressed: () =>
-                        setState(() => _currentFilter = HomeFilter.newArrivals),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF2B2A28),
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 8,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    child: Text(
-                      'Browse new',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 110,
-            height: 150,
-            child: Stack(
-              alignment: Alignment.centerRight,
-              children: [
+          return ValueListenableBuilder(
+            valueListenable: _pastHero,
+            child: list,
+            builder: (context, past, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+              value: past ? darkStatusIcons : lightStatusIcons,
+              child: Stack(children: [
+                child!,
                 Positioned(
-                  right: 32,
-                  child: Transform.rotate(
-                    angle: -0.07,
-                    child: BookCoverWidget(
-                      title: book0?.title ?? 'Curiosity',
-                      author: book0?.originalFileName ?? 'Folio',
-                      width: 78,
-                      height: 118,
-                    ),
-                  ),
-                ),
-                Positioned(
+                  left: 0,
                   right: 0,
-                  child: Transform.rotate(
-                    angle: 0.08,
-                    child: BookCoverWidget(
-                      title: book1?.title ?? 'Design Craft',
-                      author: book1?.originalFileName ?? 'Studio',
-                      width: 82,
-                      height: 124,
+                  top: 0,
+                  height: MediaQuery.paddingOf(context).top,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: past ? 1 : 0,
+                      duration: FolioUi.fast,
+                      child: ColoredBox(color: FolioUi.bg(context)),
                     ),
                   ),
                 ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeroSlideImport() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF5F7F66), Color(0xFF93B197)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF5F7F66).withValues(alpha: 0.35),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Your own books',
-                    style: GoogleFonts.plusJakartaSans(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Import any PDF',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.literata(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      height: 1.15,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Read it like a real book, anywhere.',
-                    style: GoogleFonts.plusJakartaSans(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  ElevatedButton.icon(
-                    onPressed: () => _importDocument(context),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF2B2A28),
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 8,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: Text(
-                      'Add PDF',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Transform.rotate(
-            angle: 0.05,
-            child: const BookCoverWidget(
-              title: 'Your PDF',
-              author: 'Add a book',
-              width: 92,
-              height: 138,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBookRailSection({
-    required String title,
-    required List<BookEntity> books,
-    required VoidCallback seeAllAction,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final inkColor = isDark ? FolioTheme.darkInk : FolioTheme.lightInk;
-
-    return SliverToBoxAdapter(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(
-              left: 18,
-              right: 18,
-              top: 22,
-              bottom: 12,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  title,
-                  style: GoogleFonts.literata(
-                    color: inkColor,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-                TextButton(
-                  onPressed: seeAllAction,
-                  style: TextButton.styleFrom(
-                    foregroundColor: FolioTheme.coral,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    minimumSize: const Size(0, 32),
-                  ),
-                  child: Text(
-                    'See all',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(
-            height: 245,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              itemCount: books.length,
-              itemBuilder: (context, index) {
-                final book = books[index];
-                return Container(
-                  width: 130,
-                  margin: const EdgeInsets.only(right: 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Stack(
-                        children: [
-                          BookCoverWidget(
-                            title: book.title,
-                            author: book.originalFileName,
-                            width: 130,
-                            height: 185,
-                            onTap: () => context.push('/reader/${book.id}'),
-                          ),
-                          Positioned(
-                            top: 6,
-                            right: 6,
-                            child: _buildHeartButton(book),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        book.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.literata(
-                          color: inkColor,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        book.originalFileName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.plusJakartaSans(
-                          color: isDark
-                              ? FolioTheme.darkMuted
-                              : FolioTheme.lightMuted,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeartButton(BookEntity book) {
-    return GestureDetector(
-      onTap: () {
-        ref
-            .read(bookRepositoryProvider)
-            .toggleFavorite(book.id, !book.isFavorite);
-      },
-      child: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.88),
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.1),
-              blurRadius: 4,
-            ),
-          ],
-        ),
-        child: Icon(
-          book.isFavorite
-              ? Icons.favorite_rounded
-              : Icons.favorite_border_rounded,
-          size: 18,
-          color: book.isFavorite ? FolioTheme.coral : const Color(0xFF2B2A28),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFilteredGridView(
-    List<BookEntity> allBooks,
-    Color inkColor,
-    Color mutedColor,
-  ) {
-    List<BookEntity> list;
-    switch (_currentFilter) {
-      case HomeFilter.reading:
-        list = allBooks
-            .where((b) => b.readingProgress > 0 && b.readingProgress < 1.0)
-            .toList();
-        break;
-      case HomeFilter.popular:
-        list = List.of(allBooks)
-          ..sort(
-            (a, b) => (b.lastOpenedAt ?? b.updatedAt).compareTo(
-              a.lastOpenedAt ?? a.updatedAt,
+              ]),
             ),
           );
-        break;
-      case HomeFilter.newArrivals:
-        list = List.of(allBooks)
-          ..sort((a, b) => b.importedAt.compareTo(a.importedAt));
-        break;
-      default:
-        list = allBooks;
-    }
+        },
+      ),
+    );
+  }
 
-    if (list.isEmpty) {
-      return SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.all(40),
-          child: Center(
-            child: Text(
-              'No books found in this section.',
-              style: GoogleFonts.plusJakartaSans(
-                color: mutedColor,
-                fontSize: 15,
+  Widget _hero(BuildContext context, List<BookEntity> books) {
+    final top = MediaQuery.paddingOf(context).top;
+    final height = _heroHeight;
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
+      child: SizedBox(
+        height: height,
+        child: Stack(children: [
+          if (books.isEmpty)
+            Positioned.fill(child: _welcome(context))
+          else
+            Positioned.fill(
+              child: Listener(
+                onPointerDown: (_) => _auto?.cancel(),
+                onPointerUp: (_) => _play(),
+                onPointerCancel: (_) => _play(),
+                child: PageView.builder(
+                  controller: _pages,
+                  physics: const ClampingScrollPhysics(),
+                  itemCount: books.length,
+                  onPageChanged: (i) => setState(() => _page = i),
+                  itemBuilder: (context, i) => _slide(context, books[i], i, top),
+                ),
               ),
+            ),
+          Positioned(left: FolioUi.margin, right: FolioUi.margin, top: top + 10, child: _header(context)),
+          if (books.length > 1)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 14,
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                for (var i = 0; i < books.length; i++)
+                  AnimatedContainer(
+                    duration: FolioUi.medium,
+                    curve: FolioUi.curve,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    width: i == _page ? 22 : 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: i == _page ? 1 : 0.45),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    final profile = ref.watch(profileProvider);
+    return Row(children: [
+      Image.asset('assets/app_logo.png', width: 38, height: 38),
+      const SizedBox(width: 9),
+      Text('Folio', style: GoogleFonts.literata(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700)),
+      const Spacer(),
+      Pressable(
+        child: IconButton(
+          tooltip: 'Search',
+          style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.2)),
+          icon: const Icon(Icons.search_rounded, color: Colors.white),
+          onPressed: () => context.push('/discover'),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Pressable(
+        child: GestureDetector(onTap: () => context.go('/settings'), child: ProfileAvatar(profile, size: 40)),
+      ),
+    ]);
+  }
+
+  /// A soft wash of the cover's own colours, dimmed so white text reads.
+  Widget _backdrop(BookEntity book, int i) {
+    const fallbacks = [
+      [Color(0xFFB65A3C), Color(0xFF6E3526)],
+      [Color(0xFF4F6A93), Color(0xFF232F47)],
+      [Color(0xFF5E7A5C), Color(0xFF2C3B2B)],
+    ];
+    final picture = BookCovers.find(book.id);
+    return Stack(fit: StackFit.expand, children: [
+      DecoratedBox(
+        decoration: BoxDecoration(
+          gradient:
+              LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: fallbacks[i % 3]),
+        ),
+      ),
+      // A tiny decode stretched to fill is a blur that costs nothing per frame.
+      if (picture != null) Image.file(picture, fit: BoxFit.cover, cacheWidth: 16, filterQuality: FilterQuality.medium),
+      const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x80000000), Color(0x40000000), Color(0xB3000000)],
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _slide(BuildContext context, BookEntity book, int i, double top) {
+    final percent = (book.readingProgress * 100).round().clamp(0, 100);
+    return GestureDetector(
+      onTap: () => context.push('/reader/${book.id}'),
+      child: Stack(fit: StackFit.expand, children: [
+        _backdrop(book, i),
+        Padding(
+          padding: EdgeInsets.fromLTRB(32, top + 66, 32, 34),
+          child: Column(children: [
+            Expanded(
+              child: AnimatedBuilder(
+                animation: _pages,
+                // The cover drifts and shrinks a little as the slide leaves.
+                builder: (context, child) {
+                  final at = _pages.hasClients && _pages.position.haveDimensions ? _pages.page! : _page.toDouble();
+                  final away = (at - i).clamp(-1.0, 1.0);
+                  return Transform.translate(
+                    offset: Offset(away * 70, 0),
+                    child: Transform.scale(scale: 1 - away.abs() * 0.15, child: child),
+                  );
+                },
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: 2 / 3,
+                    child: LayoutBuilder(
+                      builder: (context, box) => DecoratedBox(
+                        decoration: const BoxDecoration(
+                          boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 24, offset: Offset(0, 12))],
+                        ),
+                        child: BookCoverWidget(
+                          bookId: book.id,
+                          title: book.title,
+                          author: book.originalFileName,
+                          width: box.maxWidth,
+                          height: box.maxHeight,
+                          showShadow: false,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(book.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.literata(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text('${authorLabel(book.originalFileName)} · $percent% read',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(color: Colors.white70, fontSize: 13)),
+            const SizedBox(height: 14),
+            Pressable(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF2B2A28),
+                  padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+                ),
+                onPressed: () => context.push('/reader/${book.id}'),
+                icon: const Icon(Icons.menu_book_rounded, size: 18),
+                label: Text(percent > 0 ? 'Continue reading' : 'Start reading'),
+              ),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _welcome(BuildContext context) {
+    final name = ref.watch(profileProvider).name;
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+            begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFE0735C), Color(0xFF8E3F2C)]),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+          const Icon(Icons.auto_stories_rounded, color: Colors.white, size: 72),
+          const SizedBox(height: 20),
+          Text(name.isEmpty ? 'Start your next story' : 'Welcome, $name',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.literata(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 22),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF2B2A28)),
+            onPressed: () => context.push('/discover'),
+            child: const Text('Find a free book'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
+            onPressed: () => context.push('/import'),
+            child: const Text('Import a PDF or EPUB'),
+          ),
+          const SizedBox(height: 20),
+        ]),
+      ),
+    );
+  }
+
+  Widget _shelf(BuildContext context, String title, List<BookEntity> books) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(FolioUi.margin, 24, FolioUi.margin, 12),
+        child: Text(title, style: FolioUi.heading(context)),
+      ),
+      SizedBox(
+        height: 232,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: FolioUi.margin),
+          itemCount: books.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 14),
+          itemBuilder: (context, i) {
+            final book = books[i];
+            return SizedBox(
+              width: 120,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Stack(children: [
+                  Pressable(
+                    child: BookCoverWidget(
+                      bookId: book.id,
+                      title: book.title,
+                      author: book.originalFileName,
+                      width: 120,
+                      height: 180,
+                      onTap: () => context.push('/reader/${book.id}'),
+                    ),
+                  ),
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: HeartButton(
+                      on: book.isFavorite,
+                      onTap: () => ref.read(bookRepositoryProvider).toggleFavorite(book.id, !book.isFavorite),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 8),
+                Text(book.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: FolioUi.bookTitle(context)),
+                Text(authorLabel(book.originalFileName),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: FolioUi.small(context)),
+              ]),
+            );
+          },
+        ),
+      ),
+    ]);
+  }
+
+  Widget _findMore(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(FolioUi.margin, 24, FolioUi.margin, 0),
+        child: Pressable(
+          child: GestureDetector(
+            onTap: () => context.push('/discover'),
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: FolioUi.card(context),
+              child: Row(children: [
+                const Icon(Icons.travel_explore_rounded, color: FolioTheme.coral, size: 32),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Find your next read', style: FolioUi.heading(context)),
+                    Text('Thousands of free classics', style: FolioUi.small(context)),
+                  ]),
+                ),
+                Icon(Icons.arrow_forward_rounded, color: FolioUi.muted(context)),
+              ]),
             ),
           ),
         ),
       );
-    }
-
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-      sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 180,
-          mainAxisSpacing: 20,
-          crossAxisSpacing: 16,
-          childAspectRatio: 0.58,
-        ),
-        delegate: SliverChildBuilderDelegate((context, index) {
-          final book = list[index];
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Stack(
-                  children: [
-                    BookCoverWidget(
-                      title: book.title,
-                      author: book.originalFileName,
-                      onTap: () => context.push('/reader/${book.id}'),
-                    ),
-                    Positioned(
-                      top: 6,
-                      right: 6,
-                      child: _buildHeartButton(book),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                book.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.literata(
-                  color: inkColor,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(
-                book.originalFileName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.plusJakartaSans(
-                  color: mutedColor,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          );
-        }, childCount: list.length),
-      ),
-    );
-  }
 }

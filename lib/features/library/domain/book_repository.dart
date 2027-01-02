@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+import 'package:folio/core/storage/book_covers.dart';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,8 +34,8 @@ final allBooksProvider = StreamProvider<List<BookEntity>>((ref) {
   return repo.watchAllBooks();
 });
 
-final bookByIdProvider = FutureProvider.family<BookEntity?, String>((ref, id) {
-  return ref.watch(booksDaoProvider).getBookById(id);
+final bookByIdProvider = StreamProvider.autoDispose.family<BookEntity?, String>((ref, id) {
+  return ref.watch(booksDaoProvider).watchBookById(id);
 });
 
 class BookRepository {
@@ -47,8 +49,9 @@ class BookRepository {
     return _booksDao.watchAllBooks();
   }
 
-  Future<String> importBook(File file) async {
-    final originalName = p.basename(file.path);
+  /// [author] is shown under the title; files without one keep their name.
+  Future<String> importBook(File file, {String? title, String? author, Uint8List? cover}) async {
+    final originalName = author != null && author.isNotEmpty ? author : p.basename(file.path);
     final size = await file.length();
     // Allow duplicate books per user request
     final bookId = _uuid.v4();
@@ -57,7 +60,7 @@ class BookRepository {
     try {
       final book = BookEntity(
         id: bookId,
-        title: p.basenameWithoutExtension(file.path),
+        title: title ?? p.basenameWithoutExtension(file.path),
         originalFileName: originalName,
         originalRelativePath: relativePath,
         fileSizeBytes: size,
@@ -71,6 +74,7 @@ class BookRepository {
       );
 
       await _booksDao.insertBook(book);
+      if (cover != null) await BookCovers.save(bookId, cover);
       return bookId;
     } catch (e) {
       // Clean up orphaned file on db write failure
@@ -91,6 +95,7 @@ class BookRepository {
   }
 
   Future<void> deleteBook(String bookId) async {
+    await BookCovers.delete(bookId);
     final book = await _booksDao.getBookById(bookId);
     if (book != null) {
       await _fileStorage.deleteFileFromRelativePath(book.originalRelativePath);

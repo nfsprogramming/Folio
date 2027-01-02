@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../profile/profile.dart';
 import '../theme/folio_theme.dart';
+import '../theme/folio_ui.dart';
+import 'add_button.dart';
 import 'floating_nav_bar.dart';
 
 class ScaffoldWithNavBar extends StatelessWidget {
@@ -35,7 +39,7 @@ class ScaffoldWithNavBar extends StatelessWidget {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 960),
-                      child: navigationShell,
+                      child: _TabFade(index: navigationShell.currentIndex, child: navigationShell),
                     ),
                   ),
                 ),
@@ -45,7 +49,7 @@ class ScaffoldWithNavBar extends StatelessWidget {
             Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 540),
-                child: navigationShell,
+                child: _TabFade(index: navigationShell.currentIndex, child: navigationShell),
               ),
             ),
 
@@ -65,6 +69,18 @@ class ScaffoldWithNavBar extends StatelessWidget {
                 ),
               ),
             ),
+
+          // Lists must not show through the status bar. Home has its own.
+          if (navigationShell.currentIndex != 0)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: MediaQuery.paddingOf(context).top,
+              child: ColoredBox(color: isDark ? FolioTheme.darkBg : FolioTheme.lightBg),
+            ),
+
+          const Positioned.fill(child: AddButton()),
         ],
       ),
     );
@@ -91,24 +107,7 @@ class ScaffoldWithNavBar extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: const BoxDecoration(
-                    color: FolioTheme.coral,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    'F',
-                    style: GoogleFonts.literata(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                ),
+                Image.asset('assets/app_logo.png', width: 38, height: 38),
                 const SizedBox(width: 10),
                 Text(
                   'Folio',
@@ -167,37 +166,21 @@ class ScaffoldWithNavBar extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: const BoxDecoration(
-                    color: FolioTheme.navy,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    'GR',
-                    style: GoogleFonts.plusJakartaSans(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
+                Consumer(builder: (_, ref, _) => ProfileAvatar(ref.watch(profileProvider), size: 36)),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Guest Reader',
+                      Consumer(builder: (_, ref, _) => Text(
+                        ref.watch(profileProvider).shownName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.literata(
                           color: inkColor,
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                        ),
+                        )),
                       ),
                       Text(
                         'Offline Ready',
@@ -254,4 +237,41 @@ class ScaffoldWithNavBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Eases each tab in while keeping every tab's state.
+class _TabFade extends StatefulWidget {
+  final int index;
+  final Widget child;
+  const _TabFade({required this.index, required this.child});
+
+  @override
+  State<_TabFade> createState() => _TabFadeState();
+}
+
+class _TabFadeState extends State<_TabFade> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this, duration: FolioUi.medium, value: 1);
+  late final _curved = CurvedAnimation(parent: _controller, curve: FolioUi.curve);
+
+  @override
+  void didUpdateWidget(_TabFade old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index) _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _curved.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: _curved,
+        child: SlideTransition(
+          position: Tween(begin: const Offset(0, 0.02), end: Offset.zero).animate(_curved),
+          child: widget.child,
+        ),
+      );
 }

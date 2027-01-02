@@ -99,7 +99,7 @@ void main() {
       expect(find.text('Every book. One quiet space.'), findsOneWidget);
     });
 
-    testWidgets('Next advances through all three pages', (tester) async {
+    testWidgets('Next advances through all four pages', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 3.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -116,6 +116,10 @@ void main() {
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
       expect(find.text('Settle into the story.'), findsOneWidget);
+
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your good name'), findsWidgets);
     });
 
     testWidgets('Back navigates to previous page', (tester) async {
@@ -152,7 +156,7 @@ void main() {
       expect(prefs.getBool('has_completed_onboarding'), isTrue);
     });
 
-    testWidgets('Start reading on page 3 completes onboarding', (tester) async {
+    testWidgets('Start reading on the last page completes onboarding', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 3.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -160,10 +164,10 @@ void main() {
       await tester.pumpWidget(_wrapOnboarding(prefs: prefs));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Next'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Next'));
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.text('Next'));
+        await tester.pumpAndSettle();
+      }
 
       expect(find.text('Start reading'), findsOneWidget);
 
