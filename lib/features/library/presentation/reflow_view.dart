@@ -135,6 +135,8 @@ class _ReflowViewState extends ConsumerState<ReflowView> {
         _ => s.fontSize,
       },
       fontWeight: heading || bold ? FontWeight.w700 : FontWeight.w400,
+      letterSpacing: 0,
+      wordSpacing: 0,
       height: heading ? 1.25 : s.lineHeight.clamp(1.2, 2.2),
     );
   }
@@ -365,7 +367,9 @@ class _ReflowViewState extends ConsumerState<ReflowView> {
         // Space between paragraphs, after the one that ends here.
         bottom: slice.end >= textOf(node).length ? _after(node) : 0,
       ),
-      child: Text.rich(_marked(text, slice, _style(node, theme.textColor))),
+      // The style goes on the Text itself, or the app's default letter spacing
+      // is added on screen but not when measuring, and the last line is cut.
+      child: Text.rich(_marked(text, slice, _style(node, theme.textColor)), style: _style(node, theme.textColor)),
     );
   }
 
